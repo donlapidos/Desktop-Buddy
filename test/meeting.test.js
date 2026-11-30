@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { callQualityMic, clock, createMeetingNotes, createMeetingSession, createTranscript, notesDocument, notesRequest, notesTitle, recoverTranscript, sharedWords } from "../src/meeting.js";
+import { callQualityMic, clock, createMeetingNotes, createMeetingSession, createTranscript, isEcho, newTranscriptFile, notesDocument, notesRequest, notesTitle, pendingTranscripts, recoverTranscript } from "../src/meeting.js";
 
 // Meeting notes (meeting.js): the transcript, the echo the microphone hears from speakers, the notes and the document.
 const tempDir = (t) => {
@@ -30,6 +30,27 @@ test("on speakers, what the microphone heard of the others is dropped, whichever
   assert.deepEqual(b.entries().map((e) => e.text), [others.text, mine.text]);
 });
 
+test("an imperfect echo can span several sentences inside a longer PC audio segment", () => {
+  const others = { who: "others", start: 3000, end: 11000, text: "Are we ready? Sarah will send the revised budget by Friday. Tom owns the vendor contract. Moving on." };
+  const mine = { who: "you", start: 3100, end: 10500, text: "Um, Sarah will send a revised budget on Friday. Tom, Tom owns the vendor contract." };
+  for (const order of [[others, mine], [mine, others]]) {
+    const transcript = createTranscript();
+    order.forEach((entry) => transcript.add(entry));
+    assert.deepEqual(transcript.entries(), [others]);
+  }
+});
+
+test("a partial sentence or a changed decision in a longer reply is kept", () => {
+  const others = { who: "others", start: 0, end: 5000, text: "Unless finance objects we approve the release. Sam signs today." };
+  for (const text of ["We approve the release. Sam signs today.", "Unless finance objects we reject the release. Sam signs today.", "Unless finance objects we approve the release. Sara signs today."]) {
+    const mine = { who: "you", start: 100, end: 5100, text };
+    const transcript = createTranscript();
+    transcript.add(others);
+    transcript.add(mine);
+    assert.deepEqual(transcript.entries(), [others, mine]);
+  }
+});
+
 test("the user's own words are kept, even said over the others or using some of their words", () => {
   const t = createTranscript();
   t.add({ who: "others", start: 0, end: 5000, text: "Can everyone see the budget sheet?" });
@@ -39,8 +60,58 @@ test("the user's own words are kept, even said over the others or using some of 
   assert.equal(t.add({ who: "you", start: 60000, end: 62000, text: "Can everyone see the budget sheet?" }), true);
   assert.equal(t.add({ who: "you", start: 70000, end: 71000, text: "   " }), false, "nothing heard, nothing kept");
   assert.equal(t.entries().length, 3);
-  assert.equal(sharedWords("", "x"), 0);
-  assert.equal(sharedWords("Café OK", "cafe ok"), 1, "accents and case don't matter");
+});
+
+test("an echo the recognizer heard roughly, or only part of, is still an echo", () => {
+  const played = "We need 50 licenses. Sarah will send the revised budget by Friday.";
+  assert.equal(isEcho("sarah will sent the revise budget Friday", played), true, "misheard small words");
+  assert.equal(isEcho("Sarah will send the revised budget Friday", played), true, "a sentence, with a number in another one");
+  assert.equal(isEcho("Café OK", "cafe ok"), true, "accents and case don't matter");
+  assert.equal(isEcho("Sarah won't send the revised budget by Friday", played), false);
+  assert.equal(isEcho("We can not approve the release", "We can now approve the release"), false, "a negation that looks like a mishearing");
+  assert.equal(isEcho("We approve the release.", "We approve the release once the audit finishes."), false, "the condition left off");
+  assert.equal(isEcho("Send it to the budget and so on", "Send the budget."), false, "mostly words they didn't say");
+  assert.equal(isEcho("", played), false);
+});
+
+test("overlapping replies preserve changes to decisions, people, numbers, and word order", () => {
+  for (const [first, reply] of [
+    ["I approve the release", "I do not approve the release"],
+    ["Sam owns the contract", "Sara owns the contract"],
+    ["We need 15 licenses", "We need 50 licenses"],
+    ["Sam pays Alex", "Alex pays Sam"],
+    ["The change is -12 percent", "The change is 12 percent"],
+  ]) {
+    for (const [otherWords, myWords] of [[first, reply], [reply, first]]) {
+      const others = { who: "others", start: 1000, end: 4000, text: otherWords };
+      const mine = { who: "you", start: 1200, end: 4200, text: myWords };
+      for (const order of [[others, mine], [mine, others]]) {
+        const transcript = createTranscript();
+        order.forEach((entry) => transcript.add(entry));
+        assert.deepEqual(transcript.entries(), [others, mine]);
+      }
+    }
+  }
+});
+
+test("a failed recovery leaves the original transcript available for another attempt", { timeout: 5000 }, async (t) => {
+  const dir = tempDir(t);
+  const file = path.join(dir, "meeting-in-progress.json");
+  const saved = JSON.stringify({ entries: [{ who: "you", start: 0, end: 1000, text: "Keep this decision" }] });
+  fs.writeFileSync(file, saved);
+  await assert.rejects(recoverTranscript(file, async () => { throw new Error("disk full"); }), /disk full/);
+  assert.equal(fs.readFileSync(file, "utf8"), saved);
+  const current = newTranscriptFile(dir);
+  assert.notEqual(current, newTranscriptFile(dir));
+  createMeetingNotes({ progressFile: current, transcribe: async () => ({}), complete: async () => "", write: async () => "" });
+  fs.writeFileSync(current + ".tmp", "partial");
+  assert.deepEqual(pendingTranscripts(dir).sort(), [file, current].sort());
+  assert.equal(await recoverTranscript(file, async (_title, md) => {
+    assert.match(md, /Keep this decision/);
+    return "recovered.docx";
+  }), "recovered.docx");
+  assert.equal(fs.existsSync(file), false);
+  assert.deepEqual(pendingTranscripts(dir), [current]);
 });
 
 test("the notes request carries the transcript as information, and the document holds notes and every line", () => {

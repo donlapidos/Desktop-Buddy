@@ -47,7 +47,8 @@ export function cleanLesson(/** @type {any} */ raw, { id = null, now = Date.now(
   const title = words(raw?.title, TITLE);
   const app = words(raw?.app, 80);
   const given = Array.isArray(raw?.steps) ? raw.steps : [];
-  const steps = given.slice(0, MAX_STEPS).map(cleanStep);
+  if (given.length > MAX_STEPS) return null;
+  const steps = given.map(cleanStep);
   if (!title || !app || !steps.length || steps.some((s) => !s)) return null;
   const keepId = typeof raw?.id === "string" && /^[a-f0-9]{12}$/.test(raw.id) ? raw.id : null;
   return { id: id ?? keepId ?? crypto.randomBytes(6).toString("hex"), title, app, steps: /** @type {Step[]} */ (steps), savedAt: Number.isFinite(raw?.savedAt) ? raw.savedAt : now };
@@ -125,6 +126,9 @@ export function createLessons({ file, now = Date.now }) {
   /** Keeps a lesson; resolves it as kept, or an error in words. @returns {{ lesson: Lesson } | { error: string }} */
   function add(/** @type {any} */ raw) {
     if (lessons.length >= MAX_LESSONS) return { error: `You have ${MAX_LESSONS} lessons. Delete one first.` };
+    if (Array.isArray(raw?.steps) && raw.steps.length > MAX_STEPS) {
+      return { error: `This lesson has ${raw.steps.length} steps. Buddy can save up to ${MAX_STEPS} steps per lesson.` };
+    }
     const lesson = cleanLesson({ ...raw, id: undefined, savedAt: undefined }, { now: now() });
     if (!lesson) return { error: "That isn't a lesson Buddy can play." };
     return write([...lessons, lesson]) ?? { lesson };

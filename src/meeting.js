@@ -7,6 +7,8 @@
 // Only text is kept: the sound is transcribed and let go. The transcript is saved to Buddy's data folder as it grows,
 // so a crash loses nothing (recoverTranscript), and removed once the notes are written.
 import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
 
 /** @typedef {"you" | "others"} Who */
 /** @typedef {{ who: Who, start: number, end: number, text: string }} Entry  start, end: ms from the meeting's start */
@@ -15,32 +17,102 @@ export const SPEAKER = /** @type {const} */ ({ you: "You", others: "Others" });
 // How far apart in time a microphone piece and the PC's sound can be and still be the same words: the speakers'
 // sound reaches the microphone a moment late, and the two are cut at slightly different pauses.
 const ECHO_SLACK_MS = 1500;
-// The share of a microphone piece's words that must be in what the PC played at the time for it to be an echo.
+// The share of a microphone piece's words that must be heard, in order, in what the PC played at the time for it to be
+// an echo, and the share of each of the others' sentences it lines up with that it must cover. The recognizer hears
+// the quieter echo roughly ("by Friday" / "Friday"), so the match is loose; half a sentence is the user's own.
 const ECHO_SHARE = 0.6;
+const NEGATIONS = new Set(["not", "no", "never", "nor", "none", "nobody", "nothing", "neither", "cannot"]);
+const FILLERS = new Set(["um", "uh", "er", "erm", "ah", "hmm", "mm"]);
+// Small words a rough echo gets wrong or leaves out without changing what was said.
+const SMALL = new Set(["a", "an", "the", "by", "on", "in", "at", "of", "to", "for", "and", "or", "so", "but", "is", "are", "was", "it", "that", "this", "with", "from"]);
 
-const words = (/** @type {string} */ s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").split(/\s+/).filter(Boolean);
+/** @typedef {{ raw: string, key: string, sentence: number, first: boolean }} Word */
+/** A text's words, without fillers or a word said twice in a row ("Tom, Tom"). */
+function words(/** @type {string} */ s) {
+  /** @type {Word[]} */
+  const out = [];
+  s.normalize("NFC").split(/(?<=[.!?])\s+/).forEach((part, sentence) => {
+    (part.match(/[+\-−]?\p{N}+(?:[.,:]\p{N}+)*|[\p{L}\p{M}'’]+/gu) ?? []).forEach((raw, at) => {
+      const key = raw.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'").replace(/−/g, "-");
+      if (FILLERS.has(key) || out.at(-1)?.key === key) return;
+      out.push({ raw, key, sentence, first: at === 0 });
+    });
+  });
+  return out;
+}
 
-/** The share of `a`'s words that are also in `b` (0 to 1; 0 when `a` has none). */
-export function sharedWords(/** @type {string} */ a, /** @type {string} */ b) {
-  const want = words(a);
-  if (!want.length) return 0;
-  const have = new Set(words(b));
-  return want.filter((w) => have.has(w)).length / want.length;
+/** Whether two words are the same word heard differently ("send" / "sent", "revise" / "revised"). */
+function alike(/** @type {string} */ x, /** @type {string} */ y) {
+  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= y.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[y.length] <= Math.max(1, Math.floor(Math.max(x.length, y.length) / 3));
+}
+
+// Words a rough echo can't get wrong without changing what was said: numbers, negations and names (a capital letter
+// past a sentence's first word; "I" aside). One of these unmatched means the two pieces say different things, however
+// many other words they share.
+const decisive = (/** @type {Word} */ w) =>
+  /\p{N}/u.test(w.key) || NEGATIONS.has(w.key) || w.key.endsWith("n't") || (!w.first && /^\p{Lu}/u.test(w.raw) && !/^i('|$)/.test(w.key));
+
+/** The longest run of `a`'s words found in order in `b`: which of each side's words it matched. */
+function matched(/** @type {Word[]} */ a, /** @type {Word[]} */ b) {
+  const len = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      len[i][j] = a[i].key === b[j].key ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+    }
+  }
+  /** @type {number[]} */ const inA = [];
+  /** @type {number[]} */ const inB = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i].key === b[j].key) { inA.push(i++); inB.push(j++); }
+    else if (len[i + 1][j] >= len[i][j + 1]) i++;
+    else j++;
+  }
+  return { inA, inB };
+}
+
+/**
+ * Whether `mine` is what the microphone heard of `played`: most of its words, in order, covering most of each of the
+ * others' sentences it lines up with, with no number, negation or name changed, and any other word it has that they
+ * didn't say only a mishearing of one they did.
+ */
+export function isEcho(/** @type {string} */ mine, /** @type {string} */ played) {
+  const a = words(mine);
+  const b = words(played);
+  if (!a.length || !b.length) return false;
+  const { inA, inB } = matched(a, b);
+  if (inA.length / a.length < ECHO_SHARE) return false;
+  const usedA = new Set(inA);
+  const usedB = new Set(inB);
+  // Only the others' sentences the piece lines up with count: the rest was said before or after it.
+  const sentences = new Set(inB.map((j) => b[j].sentence));
+  for (const s of sentences) {
+    const said = b.filter((w) => w.sentence === s).length;
+    if (inB.filter((j) => b[j].sentence === s).length / said < ECHO_SHARE) return false;
+  }
+  const missed = b.filter((w, j) => sentences.has(w.sentence) && !usedB.has(j));
+  if (missed.some(decisive)) return false;
+  return a.every((w, i) => usedA.has(i) || (!decisive(w) && (SMALL.has(w.key) || missed.some((m) => alike(w.key, m.key)))));
 }
 
 const overlaps = (/** @type {Entry} */ x, /** @type {Entry} */ y) => x.start <= y.end + ECHO_SLACK_MS && y.start <= x.end + ECHO_SLACK_MS;
 
 /**
- * The transcript, in time order. On speakers the microphone hears the others too: a "you" piece whose words are
- * mostly in what the PC played at the same time is that echo, and is dropped, whichever of the two was transcribed
- * first.
+ * The transcript, in time order. On speakers the microphone hears the others too: a "you" piece that is mostly the
+ * words the PC played at the same time, with no number, negation or name changed, is that echo, and is dropped,
+ * whichever of the two was transcribed first.
  */
 export function createTranscript() {
   /** @type {Entry[]} */
   let entries = [];
   const echo = (/** @type {Entry} */ mine) => {
     const played = entries.filter((e) => e.who === "others" && overlaps(e, mine)).map((e) => e.text).join(" ");
-    return !!played && sharedWords(mine.text, played) >= ECHO_SHARE;
+    return isEcho(mine.text, played);
   };
   return {
     /** Adds a transcribed piece. Resolves whether it was kept. @param {Entry} entry */
@@ -51,8 +123,8 @@ export function createTranscript() {
       if (e.who === "you" && echo(e)) return false;
       entries.push(e);
       // The others' words, once heard, show which of the user's earlier pieces were their echo.
-      if (e.who === "others") entries = entries.filter((x) => x.who !== "you" || !echo(x));
       entries.sort((a, b) => a.start - b.start);
+      if (e.who === "others") entries = entries.filter((x) => x.who !== "you" || !overlaps(x, e) || !echo(x));
       return true;
     },
     entries: () => entries.slice(),
@@ -212,10 +284,24 @@ export async function recoverTranscript(progressFile, write) {
   const t = createTranscript();
   t.restore(Array.isArray(saved?.entries) ? saved.entries : []);
   const started = new Date(saved?.started ?? Date.now());
+  const entries = t.entries();
+  let file = null;
+  if (entries.length) {
+    const title = `${notesTitle(started)} (recovered)`;
+    file = await write(title, notesDocument({ title, started, entries, notes: null, problem: "Buddy closed before the meeting ended" }));
+  }
   fs.rmSync(progressFile, { force: true });
-  if (!t.entries().length) return null;
-  const title = `${notesTitle(started)} (recovered)`;
-  return write(title, notesDocument({ title, started, entries: t.entries(), notes: null, problem: "Buddy closed before the meeting ended" }));
+  return file;
+}
+
+/** A new meeting can start while earlier transcripts are still waiting to be saved. */
+export const newTranscriptFile = (/** @type {string} */ dir) => path.join(dir, `meeting-in-progress-${randomUUID()}.json`);
+
+/** Snapshot at startup, including the single recovery file used by earlier versions. */
+export function pendingTranscripts(/** @type {string} */ dir) {
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^meeting-in-progress(?:-[a-f0-9-]{36})?\.json$/.test(entry.name))
+    .map((entry) => path.join(dir, entry.name));
 }
 
 /**

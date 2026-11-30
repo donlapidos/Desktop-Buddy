@@ -45,6 +45,15 @@ test("a run missed by a little still happens; one missed long ago is skipped", (
   assert.equal(verdict(r, at(9, 8), new Date(due.getTime() + CATCH_UP_MS + 60_000)), "skip");
 });
 
+test("waking after several missed slots runs once if any slot is still recent", () => {
+  const r = routine({ id: "r1abc", prompt: "Check inbox", schedule: sched({ every: "hours", hours: 1, time: "08:00" }) });
+  const wake = at(10, 9, 5);
+  assert.equal(verdict(r, at(9, 16), wake), "run");
+  assert.equal(verdict(r, wake, at(10, 9, 6)), "wait");
+  assert.equal(verdict(r, at(9, 16), at(10, 5)), "run", "six hours since the final evening slot");
+  assert.equal(verdict(r, at(9, 16), at(10, 5, 1)), "skip");
+});
+
 test("schedules read as plain words", () => {
   assert.equal(describe(sched({ every: "weekday" })), "Weekdays at 9:00");
   assert.equal(describe(sched({ every: "week", days: [1, 3, 5], time: "17:30" })), "Mon, Wed, Fri at 17:30");

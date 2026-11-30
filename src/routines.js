@@ -63,7 +63,11 @@ export function verdict(routine, since, now) {
   if (!routine.enabled) return "wait";
   const due = nextRun(routine.schedule, since);
   if (due > now) return "wait";
-  return now.getTime() - due.getTime() <= CATCH_UP_MS ? "run" : "skip";
+  const cutoff = now.getTime() - CATCH_UP_MS;
+  if (due.getTime() >= cutoff) return "run";
+  // A newer slot may still qualify. Start just before the cutoff so a slot exactly six hours old counts.
+  const recent = nextRun(routine.schedule, new Date(cutoff - 1));
+  return recent <= now ? "run" : "skip";
 }
 
 /** "Weekdays at 9:00", "Every 4 hours from 8:00", "Mon, Wed, Fri at 17:30". */
