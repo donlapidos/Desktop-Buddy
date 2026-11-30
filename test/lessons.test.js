@@ -59,6 +59,20 @@ test("a lesson file can be shared, and only a lesson file is taken in", (t) => {
   assert.match(String(/** @type {any} */ (theirs.importText(JSON.stringify({ ...JSON.parse(text), steps: [] }))).error), /isn.t a lesson Buddy can play/);
 });
 
+test("a 30-step lesson imports intact and a 31-step import leaves the shelf untouched", (t) => {
+  const file = temp(t);
+  const store = createLessons({ file });
+  const steps = Array.from({ length: 30 }, (_, i) => ({ ...SORT.steps[0], caption: `Step ${i + 1}` }));
+  const raw = { ...SORT, kind: "desktop-buddy-lesson", version: 1, steps };
+  const accepted = store.importText(JSON.stringify(raw));
+  assert.deepEqual(accepted.lesson.steps, steps);
+  const previous = fs.readFileSync(file, "utf8");
+  raw.steps.push(SORT.steps[0]);
+  assert.match(store.importText(JSON.stringify(raw)).error, /31.*30/);
+  assert.equal(fs.readFileSync(file, "utf8"), previous);
+  assert.deepEqual(store.list(), [accepted.lesson]);
+});
+
 test("lessons can be deleted, and there's a limit", (t) => {
   const file = temp(t);
   const keep = createLessons({ file });

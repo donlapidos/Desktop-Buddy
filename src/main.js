@@ -49,7 +49,7 @@ import { createConversations } from "./conversations.js";
 import { REPAIR_SYSTEM, STARTER, appName, createLessons, lessonsFor, namedControls, parsePick, repairQuestion, repairedStep } from "./lessons.js";
 import { createConnectors, siteConnector } from "./connectors.js";
 import { writeDocx } from "./documents.js";
-import { callQualityMic, createMeetingNotes, createMeetingSession, recoverTranscript } from "./meeting.js";
+import { callQualityMic, createMeetingNotes, createMeetingSession, newTranscriptFile, pendingTranscripts, recoverTranscript } from "./meeting.js";
 import { createMeetingCapture } from "./meeting-capture.js";
 import { LANGUAGES, N, language, pickLanguage, setLanguage, t, table } from "./i18n.js";
 import { appKey } from "./policy.js";
@@ -284,8 +284,22 @@ async function connectService(/** @type {string} */ id) {
 
 /** @type {ReturnType<typeof setInterval> | undefined} */
 let meetingClock;
-const meetingFile = () => path.join(app.getPath("userData"), "meeting-in-progress.json");
 const writeNotes = (/** @type {string} */ title, /** @type {string} */ markdown) => writeDocx({ title, markdown, dir: documentsDir() });
+
+const reportRecoveryFailure = (err) => trace({ kind: "meeting-recover-failed", why: String(err?.message ?? err).slice(0, 200) });
+async function recoverMeetings() {
+  for (const transcript of pendingTranscripts(app.getPath("userData"))) {
+    try {
+      const file = await recoverTranscript(transcript, writeNotes);
+      if (file) {
+        recordChange({ kind: "document", summary: t("Saved the transcript of a meeting Buddy closed during"), file, from: "Buddy" });
+        notice(t("Saved the transcript of a meeting Buddy closed during"));
+      }
+    } catch (err) {
+      reportRecoveryFailure(err);
+    }
+  }
+}
 // The meeting's life (off, starting, on, stopping) is one machine in meeting.js; what Buddy shows follows its state.
 // The capture page is made when first needed: its session can only be made once the app is ready.
 /** @type {ReturnType<typeof createMeetingCapture> | null} */
@@ -352,7 +366,7 @@ const meetings = createMeetingSession({
       return brain.complete(system, text);
     },
     write: writeNotes,
-    progressFile: meetingFile(),
+    progressFile: newTranscriptFile(app.getPath("userData")),
     trace,
   }),
   onState: (state) => {
@@ -2416,11 +2430,7 @@ app.whenReady().then(() => {
   // Whether Calculator is installed is asked now (a fraction of a second, once), so the welcome doesn't wait on it.
   calculatorInstalled();
   // A meeting Buddy closed during: its transcript, saved as it grew, becomes a document.
-  recoverTranscript(meetingFile(), writeNotes).then((file) => {
-    if (!file) return;
-    recordChange({ kind: "document", summary: t("Saved the transcript of a meeting Buddy closed during"), file, from: "Buddy" });
-    notice(t("Saved the transcript of a meeting Buddy closed during"));
-  }).catch((err) => trace({ kind: "meeting-recover-failed", why: String(err?.message ?? err).slice(0, 200) }));
+  recoverMeetings().catch(reportRecoveryFailure);
   refreshModels().catch(() => {});
   setAgentPolicy(settings);
   app.setAppUserModelId(APP_ID);

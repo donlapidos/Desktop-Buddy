@@ -12,6 +12,7 @@ import { Brain, setBrainDefaults } from "./brain.js";
 import { listWindows, observe, resolveBinary } from "./desktop.js";
 import { asPhysicalRect } from "./geometry.js";
 import { learnCaps } from "./providers.js";
+import { pendingTranscripts } from "./meeting.js";
 
 /**
  * What main.js lends the hooks.
@@ -1802,7 +1803,7 @@ function meetingTest(kit) {
       step("stop");
       r.stopped = await kit.stopMeetingNotes();
       r.islandAfter = await kit.island.webContents.executeJavaScript(`document.body.dataset.state`);
-      r.progressLeft = fs.existsSync(path.join(app.getPath("userData"), "meeting-in-progress.json"));
+      r.progressLeft = pendingTranscripts(app.getPath("userData")).length > 0;
     } catch (err) {
       r.error = String(err?.message ?? err);
     }
