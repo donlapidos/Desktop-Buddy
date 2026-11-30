@@ -730,8 +730,8 @@ const CHECKS = {
   async controls() {
     const seed = {
       "settings.json": JSON.stringify({ appearance: "system", uiLanguage: "en", advanced: false, launchSetupDone: true, voiceSetup: "no" }),
-      // An hour old, so it's kept (for Forget) but not picked back up in the bubble.
-      "conversations.json": JSON.stringify([{ id: "bubble", n: 0, title: "", target: null, savedAt: Date.now() - 3_600_000, transcript: [{ role: "user", text: "hello" }, { role: "buddy", text: "Hi." }] }]),
+      // A recent saved conversation for the Forget control.
+      "conversations.json": JSON.stringify([{ id: "bubble", n: 0, title: "", target: null, savedAt: Date.now(), transcript: [{ role: "user", text: "hello" }, { role: "buddy", text: "Hi." }] }]),
     };
     const { markers, timedOut } = await runCopy("controls", { BUDDY_SETTINGS_AUDIT_TEST: out }, "SETTINGS_AUDIT_DONE", 150_000, seed);
     const r = markers.SETTINGS_AUDIT?.[0];
@@ -758,10 +758,15 @@ const CHECKS = {
   // The first minute, before any AI is chosen: the welcome's trial opens the starter's app (a stand-in with Calculator's
   // two controls) and guides it with no model to the end, then the welcome comes back; Stop ends it early just as well.
   async firstMinute() {
-    const { markers, timedOut } = await runCopy("first-minute", { BUDDY_FIRST_MINUTE_TEST: "1", BUDDY_STARTER_WINDOW: path.join(app, "scripts", "samples", "starter-window.ps1") }, "FIRST_MINUTE_TEST_DONE", 120_000);
+    const env = { BUDDY_FIRST_MINUTE_TEST: "1", BUDDY_STARTER_WINDOW: path.join(app, "scripts", "samples", "starter-window.ps1") };
+    const { markers, timedOut } = await runCopy("first-minute", env, "FIRST_MINUTE_TEST_DONE", 120_000);
     const r = markers.FIRST_MINUTE_TEST?.[0];
     if (!r) return [timedOut ? "timed out" : "nothing printed"];
+    const wrong = (await runCopy("first-minute-wrong", { ...env, BUDDY_STARTER_SCENARIO: "wrong" }, "FIRST_MINUTE_TEST_DONE", 120_000)).markers.FIRST_MINUTE_TEST?.[0];
+    const already = (await runCopy("first-minute-already", { ...env, BUDDY_STARTER_SCENARIO: "already" }, "FIRST_MINUTE_TEST_DONE", 60_000)).markers.FIRST_MINUTE_TEST?.[0];
     return [r.error,
+      !(wrong?.clickedWrong && wrong?.refusedWrong) && "choosing Programmer wasn't verified as the wrong mode",
+      !already?.already && "Calculator already in Scientific mode wasn't recognized",
       !r.offered && "the welcome didn't offer to see Buddy in action first",
       !r.opened && "the starter's app didn't open",
       !r.firstStep && "Buddy didn't point at the first step",

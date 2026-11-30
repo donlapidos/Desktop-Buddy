@@ -37,7 +37,9 @@ $open.Location = [Drawing.Point]::new(20, 20)
 $open.Size = [Drawing.Size]::new(180, 40)
 $form.Controls.Add($open)
 $mode = [Windows.Forms.Label]::new()
+$mode.Name = 'Header'
 $mode.Text = 'Standard'
+if ($env:BUDDY_STARTER_SCENARIO -eq 'already') { $mode.Text = 'Scientific' }
 $mode.Font = [Drawing.Font]::new('Segoe UI', 18)
 $mode.Location = [Drawing.Point]::new(220, 24)
 $mode.AutoSize = $true
@@ -48,9 +50,21 @@ $scientific.Location = [Drawing.Point]::new(20, 90)
 $scientific.Size = [Drawing.Size]::new(220, 40)
 $scientific.Visible = $false
 $form.Controls.Add($scientific)
-$open.Add_Click({ $scientific.Visible = $true })
+$wrong = [Windows.Forms.Button]::new()
+$wrong.Text = 'Programmer Calculator'
+$wrong.Location = [Drawing.Point]::new(20, 140)
+$wrong.Size = [Drawing.Size]::new(220, 40)
+$wrong.Visible = $false
+$form.Controls.Add($wrong)
+$open.Add_Click({ $scientific.Visible = $true; $wrong.Visible = $true })
+$wrong.Add_Click({
+    $scientific.Visible = $false
+    $wrong.Visible = $false
+    $mode.Text = 'Programmer'
+})
 $scientific.Add_Click({
     $scientific.Visible = $false
+    $wrong.Visible = $false
     $mode.Text = 'Scientific'
 })
 $form.Add_Shown({ [StarterWindowFocus]::Activate($form.Handle) })

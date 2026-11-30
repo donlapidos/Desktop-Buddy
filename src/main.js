@@ -34,7 +34,7 @@ import { setStartsWithWindows, startsWithWindows, writeShortcuts as writeLaunchS
 import { PLUS_INTEREST, RELEASES, problemReport, requestFeature, sendProblemReport } from "./feedback.js";
 import { createBlender } from "./blender.js";
 import { createUpdates } from "./updates.js";
-import { describe as describeSchedule, nextRun, verdict as routineVerdict } from "./routines.js";
+import { createRoutineStarter, describe as describeSchedule, nextRun, verdict as routineVerdict } from "./routines.js";
 import os from "node:os";
 import { createVoice } from "./voice.js";
 import { createReplyStream } from "./reply-stream.js";
@@ -45,8 +45,8 @@ import { overlayProgram, startOverlay } from "./marker-live.js";
 import { createMarker } from "./marker.js";
 import { createAiAppSetup } from "./ai-app-setup.js";
 import { createAppBridge } from "./app-bridge.js";
-import { createConversations } from "./conversations.js";
-import { REPAIR_SYSTEM, STARTER, appName, createLessons, lessonsFor, namedControls, parsePick, repairQuestion, repairedStep } from "./lessons.js";
+import { BUBBLE_KEEP_MS, createConversations } from "./conversations.js";
+import { REPAIR_SYSTEM, STARTER, appName, calculatorIsScientific, createLessons, lessonsFor, namedControls, parsePick, repairQuestion, repairedStep } from "./lessons.js";
 import { createConnectors, siteConnector } from "./connectors.js";
 import { writeDocx } from "./documents.js";
 import { callQualityMic, createMeetingNotes, createMeetingSession, newTranscriptFile, pendingTranscripts, recoverTranscript } from "./meeting.js";
@@ -66,7 +66,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // Quick Entry, and Ctrl+Alt+V, Paste Special in Office). BUDDY_*_HOTKEY environment variables override them.
 /** @type {Record<import("./settings.js").HotkeyName, string | undefined>} */
 const ENV_HOTKEYS = { ask: process.env.BUDDY_HOTKEY, talk: process.env.BUDDY_TALK_HOTKEY, mark: process.env.BUDDY_MARK_HOTKEY, explain: process.env.BUDDY_EXPLAIN_HOTKEY, dictate: process.env.BUDDY_DICTATE_HOTKEY };
-const IDLE_RESET_MS = 15 * 60_000;
 // The window starts at the top of the island so the card can slide out from under the pill; the card itself
 // sits 46px down (see bubble.html).
 const BUBBLE = { width: 400, height: 306 };
@@ -882,7 +881,7 @@ function releaseFocus() {
 
 async function summon() {
   if (mode === "working" || mode === "reading-marks") return showBubble({ focus: false });
-  if (Date.now() - turn.at > IDLE_RESET_MS) resetBubble();
+  if (Date.now() - turn.at >= BUBBLE_KEEP_MS) resetBubble();
   // The window the user is in: the focused one, or, when Buddy itself has the focus (its bubble was just closed), the
   // frontmost window that isn't Buddy's, which is where they'll be once it's gone. Without one, the keyboard couldn't
   // be handed back after an approval (releaseFocus).
@@ -1238,9 +1237,10 @@ async function repairLesson() {
 /**
  * Plays a lesson's steps in `win`: Buddy points at each and follows the user, with no model call and no key.
  * @param {{ title: string, steps: readonly import("./lessons.js").Step[] }} lesson @param {any} win
+ * @param {() => Promise<string | null>} [verify] A final check for a built-in lesson.
  * @returns {Promise<{ done: boolean, text: string, fixable?: number }>}
  */
-async function playSteps(lesson, win) {
+async function playSteps(lesson, win, verify) {
   enter("working");
   hideBubble({ now: true });
   progress(t("Lesson: {title}", { title: lesson.title }));
@@ -1262,6 +1262,10 @@ async function playSteps(lesson, win) {
   let said;
   try {
     said = await lessonBrain.playLesson([...lesson.steps], win);
+    if (said.done && verify) {
+      const problem = await verify();
+      if (problem) said = { done: false, text: problem };
+    }
   } catch (error) {
     clock.outcome("error");
     throw error;
@@ -1348,7 +1352,18 @@ async function tryStarter() {
     } catch {}
   }
   trace({ kind: "starter-play", readyMs: Date.now() - started, settled });
-  const said = await playSteps({ title: t(STARTER.title), steps: STARTER.steps.map((s) => ({ ...s, caption: t(s.caption) })) }, win);
+  const scientific = async () => {
+    const res = await snapshotResilient(["--window-id", win.id], ["--include-bounds", "--max-depth", "25"], { timeoutMs: 8000 });
+    return res.ok && calculatorIsScientific(res.data.tree);
+  };
+  if (await scientific()) {
+    const text = t("Calculator is already in Scientific mode.");
+    notice(text);
+    summon();
+    return { done: true, text };
+  }
+  const said = await playSteps({ title: t(STARTER.title), steps: STARTER.steps.map((s) => ({ ...s, caption: t(s.caption) })) }, win,
+    async () => await scientific() ? null : t("Buddy couldn't verify Scientific mode. Open Calculator's menu and choose Scientific."));
   notice(said.done ? t("That's Buddy: it points, you click. Pick a way in, and you can ask about any app.") : said.text);
   summon();
   return said;
@@ -2025,6 +2040,14 @@ function changeSettings(patch) {
     if (kept.length < next.readFolders.length) problems.readFolders = grantProblem(next.readFolders.find((dir) => !kept.includes(dir)) ?? "", herePlaces()) ?? "That folder isn't allowed";
     next.readFolders = kept;
   }
+  if (Array.isArray(patch.routines)) {
+    for (const r of next.routines) {
+      const old = before.routines.find((item) => item.id === r.id);
+      if (r.enabled && (!old || !old.enabled || JSON.stringify(old.schedule) !== JSON.stringify(r.schedule))) {
+        r.checkedThrough = new Date().toISOString();
+      }
+    }
+  }
   settings = next;
   saveSettings(settingsFile(), settings);
   if (!hotkeysSuspended && JSON.stringify(next.hotkeys) !== JSON.stringify(before.hotkeys)) registerHotkeys();
@@ -2220,17 +2243,22 @@ function settingsState() {
 // ---------- Routines: tasks Buddy starts on a schedule (routines.js says when) ----------
 
 const ROUTINE_CHECK_MS = 30_000;
-const routineWatched = new Map(); // routine id -> when Buddy started watching it (switched on, or Buddy started)
 const routineStatus = new Map(); // routine id -> what happened last, for Settings
 
 const markRoutine = (id, patch) => changeSettings({ routines: settings.routines.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
+const startRoutineTask = createRoutineStarter(
+  (r) => tasks.create({ title: r.name, prompt: r.prompt, target: null, tucked: true }),
+  (r) => markRoutine(r.id, { lastRun: new Date().toISOString(), checkedThrough: undefined }),
+);
 
 // Starts a routine as a task tucked into the island. It isn't about whatever window happens to be in front, and it
 // acts under the Agents rules like any task: anything they don't allow waits on its approval card.
 async function runRoutine(r, why) {
-  markRoutine(r.id, { lastRun: new Date().toISOString() }); // first, so a slow start can't run it twice
-  const result = await tasks.create({ title: r.name, prompt: r.prompt, target: null, tucked: true });
-  routineStatus.set(r.id, result.error ? `Couldn't start: ${result.error}` : why === "now" ? "Started just now" : "Started on schedule");
+  const result = await startRoutineTask(r).catch((err) => ({ error: String(err?.message ?? err) }));
+  if (result.error && !result.retryable && why === "schedule") markRoutine(r.id, { checkedThrough: new Date().toISOString() });
+  const waiting = result.retryable && why === "schedule";
+  const status = result.error ? `Couldn't start: ${result.error}` : why === "now" ? "Started just now" : "Started on schedule";
+  routineStatus.set(r.id, waiting ? t("Waiting for a task slot to open") : status);
   trace({ kind: "routine", id: r.id, why, error: result.error });
   return result;
 }
@@ -2238,17 +2266,17 @@ async function runRoutine(r, why) {
 function checkRoutines() {
   const now = new Date();
   for (const r of settings.routines) {
-    if (!r.enabled) {
-      routineWatched.delete(r.id);
+    if (!r.enabled) continue;
+    const since = r.checkedThrough ?? r.lastRun;
+    if (!since) {
+      markRoutine(r.id, { checkedThrough: now.toISOString() });
       continue;
     }
-    if (!routineWatched.has(r.id)) routineWatched.set(r.id, now);
-    const since = r.lastRun ? new Date(r.lastRun) : routineWatched.get(r.id);
-    const v = routineVerdict(r, since, now);
+    const v = routineVerdict(r, new Date(since), now);
     if (v === "run") runRoutine(r, "schedule");
     else if (v === "skip") {
       routineStatus.set(r.id, "Skipped a run missed while Buddy wasn't running");
-      markRoutine(r.id, { lastRun: now.toISOString() });
+      markRoutine(r.id, { checkedThrough: now.toISOString() });
     }
   }
 }
@@ -2443,7 +2471,7 @@ app.whenReady().then(() => {
   clearOldSessions();
   startBrain();
   // The bubble's conversation, if Buddy restarted before it would have been forgotten anyway.
-  const earlier = conversations.bubble(IDLE_RESET_MS);
+  const earlier = conversations.bubble(BUBBLE_KEEP_MS);
   if (earlier && brain) {
     brain.resume(earlier.transcript);
     turn = { ...turn, at: earlier.savedAt };

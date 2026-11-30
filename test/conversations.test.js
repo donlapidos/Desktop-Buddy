@@ -52,6 +52,37 @@ test("the bubble's conversation comes back only while it would still be remember
   clock += 15 * 60_000;
   assert.equal(createConversations({ file, now }).bubble(15 * 60_000), null);
   assert.equal(createConversations({ file, now }).tasks().length, 0, "the bubble isn't a task");
+  assert.equal(fs.existsSync(file), false, "the expired bubble is also removed from disk");
+});
+
+test("Forget keeps its count on a failed deletion and can retry", (t) => {
+  const file = temp(t);
+  const store = createConversations({ file });
+  store.save({ id: "bubble", n: 0, title: "", target: null, transcript: said("hi", "hello") });
+  const remove = fs.rmSync;
+  const lock = t.mock.method(fs, "rmSync", (name, options) => {
+    if (name === file) throw new Error("locked");
+    return remove(name, options);
+  });
+  assert.throws(() => store.clear());
+  assert.equal(store.count(), 1);
+  assert.equal(createConversations({ file }).count(), 1);
+  lock.mock.restore();
+  store.clear();
+  assert.equal(createConversations({ file }).count(), 0);
+});
+
+test("an idle running store removes an expired bubble from disk and preserves the task", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  const file = temp(t);
+  const store = createConversations({ file, now: () => Date.now() });
+  store.save({ id: "bubble", n: 0, title: "", target: null, transcript: said("temporary", "reply") });
+  store.save({ id: "t1", n: 1, title: "Task", target: null, transcript: said("longer", "reply") });
+  t.mock.timers.tick(15 * 60_000);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).map((c) => c.id), ["t1"]);
+  assert.equal(store.count(), 1);
+  t.mock.timers.tick(KEEP_DAYS * 86_400_000);
+  assert.equal(fs.existsSync(file), false);
 });
 
 test("old tasks are forgotten, and no more are kept than can be open", (t) => {

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { hideSecrets } from "./pc-tools.js";
 
 export const KEEP_DAYS = 7; // a task untouched this long is forgotten
+export const BUBBLE_KEEP_MS = 15 * 60_000;
 export const MAX_TASKS = 6; // as many as can be open (tasks.js)
 const MAX_ENTRIES = 40; // the latest lines of a conversation
 const MAX_TEXT = 4000; // characters of one line
@@ -51,22 +52,46 @@ export function createConversations({ file, now = Date.now }) {
     const raw = JSON.parse(fs.readFileSync(file, "utf8"));
     for (const c of Array.isArray(raw) ? raw : []) {
       const ok = clean(c);
-      if (ok && now() - ok.savedAt < KEEP_DAYS * 86_400_000) kept.set(ok.id, ok);
+      if (ok) kept.set(ok.id, ok);
     }
   } catch {}
 
-  function write() {
+  function write(next) {
     try {
-      if (!kept.size) return fs.rmSync(file, { force: true });
-      // Through a temporary file, so a crash mid-write can't leave half a file.
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify([...kept.values()]));
-      fs.renameSync(`${file}.tmp`, file);
-    } catch {}
+      if (next.size) {
+        fs.writeFileSync(`${file}.tmp`, JSON.stringify([...next.values()]));
+        fs.renameSync(`${file}.tmp`, file);
+      } else {
+        fs.rmSync(`${file}.tmp`, { force: true });
+        fs.rmSync(file, { force: true });
+      }
+      kept = next;
+      return true;
+    } catch {
+      return false;
+    }
   }
+
+  const expires = (c) => c.savedAt + (c.id === "bubble" ? BUBBLE_KEEP_MS : KEEP_DAYS * 86_400_000);
+  let timer;
+  function prune() {
+    clearTimeout(timer);
+    const fresh = new Map([...kept].filter(([, c]) => expires(c) > now()));
+    const failed = fresh.size !== kept.size && !write(fresh);
+    if (kept.size) {
+      const delay = failed ? 30_000 : Math.min(...[...kept.values()].map(expires)) - now();
+      // A saved timestamp can be ahead of the clock after a clock change. Keep the timer in Node's supported range.
+      timer = setTimeout(prune, Math.min(KEEP_DAYS * 86_400_000, Math.max(1, delay)));
+      timer.unref();
+    }
+  }
+  prune();
 
   /** @param {string} id */
   function forget(id) {
-    if (kept.delete(id)) write();
+    const next = new Map(kept);
+    if (next.delete(id)) write(next);
+    prune();
   }
 
   return {
@@ -74,24 +99,26 @@ export function createConversations({ file, now = Date.now }) {
     save(c) {
       const ok = clean({ ...c, savedAt: now() });
       if (!ok) return forget(c.id);
-      kept.set(ok.id, ok);
+      const next = new Map(kept);
+      next.set(ok.id, ok);
       // The oldest tasks go first when there are more than can be open.
-      const tasks = [...kept.values()].filter((x) => x.id !== "bubble").sort((a, b) => b.savedAt - a.savedAt);
-      for (const old of tasks.slice(MAX_TASKS)) kept.delete(old.id);
-      write();
+      const tasks = [...next.values()].filter((x) => x.id !== "bubble").sort((a, b) => b.savedAt - a.savedAt);
+      for (const old of tasks.slice(MAX_TASKS)) next.delete(old.id);
+      write(next);
+      prune();
     },
     forget,
     /** The kept tasks, oldest first. @returns {Kept[]} */
-    tasks: () => [...kept.values()].filter((x) => x.id !== "bubble").sort((a, b) => a.savedAt - b.savedAt),
+    tasks: () => [...kept.values()].filter((x) => x.id !== "bubble" && expires(x) > now()).sort((a, b) => a.savedAt - b.savedAt),
     /** The bubble's conversation and when it was saved, if that was within `withinMs`. @param {number} withinMs */
     bubble: (withinMs) => {
       const b = kept.get("bubble");
-      return b && now() - b.savedAt < withinMs ? { transcript: b.transcript, savedAt: b.savedAt } : null;
+      return b && now() - b.savedAt < Math.min(withinMs, BUBBLE_KEEP_MS) ? { transcript: b.transcript, savedAt: b.savedAt } : null;
     },
     count: () => kept.size,
     clear() {
-      kept = new Map();
-      write();
+      if (!write(new Map())) throw new Error("Buddy couldn't delete the saved conversations. Try again.");
+      clearTimeout(timer);
     },
   };
 }

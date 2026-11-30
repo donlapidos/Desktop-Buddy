@@ -60,6 +60,28 @@ test("schedules read as plain words", () => {
   assert.equal(describe(sched({ every: "hours", hours: 1, time: "08:00" })), "Every hour from 8:00");
 });
 
+test("a full task list leaves a routine due and a pending retry starts only once", { timeout: 3000 }, async () => {
+  const { createRoutineStarter } = await import("../src/routines.js");
+  const r = routine({ id: "r1abc", prompt: "Summarise my inbox", schedule: sched({}) });
+  let last = at(9, 8);
+  let calls = 0;
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const run = createRoutineStarter(async () => ++calls === 1 ? { error: "full", retryable: true } : pending,
+    () => { last = at(9, 9, 2); });
+  await run(r);
+  assert.equal(verdict(r, last, at(9, 9, 1)), "run");
+  assert.equal(verdict(r, last, at(9, 16)), "skip");
+  const a = run(r);
+  const b = run(r);
+  release({ id: "task" });
+  assert.deepEqual(await Promise.all([a, b]), [{ id: "task" }, { id: "task" }]);
+  assert.equal(calls, 2);
+  assert.equal(verdict(r, last, at(9, 9, 3)), "wait");
+  const restored = routine({ ...r, lastRun: null, checkedThrough: at(9, 8).toISOString() });
+  assert.equal(verdict(restored, new Date(restored.checkedThrough), at(9, 9, 3)), "run", "a full slot on the first run can be retried after restart");
+});
+
 test("stored routines are validated", () => {
   assert.equal(routine({ id: "r1abc", prompt: "   " }), null, "no prompt, no routine");
   assert.equal(routine({ id: "bad id!", prompt: "x" }), null);

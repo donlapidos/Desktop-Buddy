@@ -1847,7 +1847,14 @@ function firstMinuteTest(kit) {
       // All the way through.
       const before = readies();
       const played = count(/"kind":"lesson-played"/g);
-      await bubble(`${trialDoor}.click()`);
+      const scenario = process.env.BUDDY_STARTER_SCENARIO;
+      // Inspect the same IPC result as the welcome button, even when the correct outcome is a refusal.
+      const outcome = scenario ? bubble("window.buddy.tryLesson()") : null;
+      if (scenario === "already") {
+        r.already = (await outcome)?.done === true && readies() === before;
+        return;
+      }
+      if (!scenario) await bubble(`${trialDoor}.click()`);
       r.opened = await until(findStandIn);
       // A real click on the welcome makes Buddy the app in front, so the window it opens comes to the front. This
       // check's click isn't real input, and the terminal running it keeps the foreground; so the check, as the user,
@@ -1863,6 +1870,11 @@ function firstMinuteTest(kit) {
       r.island = await island();
       r.clickedFirst = await click("Open Navigation");
       r.secondStep = await until(() => readies() > before + 1);
+      if (scenario === "wrong") {
+        r.clickedWrong = await click("Programmer Calculator");
+        r.refusedWrong = (await outcome)?.done === false && !count(/"kind":"lesson-played","done":true/g);
+        return;
+      }
       r.clickedSecond = await click("Scientific Calculator");
       r.finished = await until(() => count(/"kind":"lesson-played","done":true/g) > 0 && count(/"kind":"lesson-played"/g) > played);
       r.welcomeBack = await until(async () => kit.bubble.isVisible() && (await bubble(`document.body.classList.contains("welcoming") && !!${trialDoor}`)), 8000);
@@ -1880,9 +1892,10 @@ function firstMinuteTest(kit) {
       r.welcomeAfterStop = await until(async () => kit.bubble.isVisible() && (await bubble(`!!${trialDoor}`)), 8000);
     } catch (err) {
       r.error = String(err?.message ?? err);
+    } finally {
+      console.log("FIRST_MINUTE_TEST", JSON.stringify(r));
+      console.log("FIRST_MINUTE_TEST_DONE");
     }
-    console.log("FIRST_MINUTE_TEST", JSON.stringify(r));
-    console.log("FIRST_MINUTE_TEST_DONE");
   }, 2500);
 }
 

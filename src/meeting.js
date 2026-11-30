@@ -21,42 +21,26 @@ const ECHO_SLACK_MS = 1500;
 // an echo, and the share of each of the others' sentences it lines up with that it must cover. The recognizer hears
 // the quieter echo roughly ("by Friday" / "Friday"), so the match is loose; half a sentence is the user's own.
 const ECHO_SHARE = 0.6;
-const NEGATIONS = new Set(["not", "no", "never", "nor", "none", "nobody", "nothing", "neither", "cannot"]);
 const FILLERS = new Set(["um", "uh", "er", "erm", "ah", "hmm", "mm"]);
-// Small words a rough echo gets wrong or leaves out without changing what was said.
-const SMALL = new Set(["a", "an", "the", "by", "on", "in", "at", "of", "to", "for", "and", "or", "so", "but", "is", "are", "was", "it", "that", "this", "with", "from"]);
+// Keep lexical substitutions conservative: even a single changed letter can reverse a decision.
+const SMALL = new Set(["a", "an", "the", "by", "on"]);
+const RECOGNITION_VARIANTS = new Map([["sent", "send"], ["revised", "revise"]]);
 
-/** @typedef {{ raw: string, key: string, sentence: number, first: boolean }} Word */
+/** @typedef {{ key: string, sentence: number }} Word */
 /** A text's words, without fillers or a word said twice in a row ("Tom, Tom"). */
 function words(/** @type {string} */ s) {
   /** @type {Word[]} */
   const out = [];
   s.normalize("NFC").split(/(?<=[.!?])\s+/).forEach((part, sentence) => {
-    (part.match(/[+\-−]?\p{N}+(?:[.,:]\p{N}+)*|[\p{L}\p{M}'’]+/gu) ?? []).forEach((raw, at) => {
-      const key = raw.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'").replace(/−/g, "-");
+    (part.match(/[+\-−]?\p{N}+(?:[.,:]\p{N}+)*|[\p{L}\p{M}'’]+|[\p{Sc}%]/gu) ?? []).forEach((raw) => {
+      const word = raw.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'").replace(/−/g, "-");
+      const key = RECOGNITION_VARIANTS.get(word) ?? word;
       if (FILLERS.has(key) || out.at(-1)?.key === key) return;
-      out.push({ raw, key, sentence, first: at === 0 });
+      out.push({ key, sentence });
     });
   });
   return out;
 }
-
-/** Whether two words are the same word heard differently ("send" / "sent", "revise" / "revised"). */
-function alike(/** @type {string} */ x, /** @type {string} */ y) {
-  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= x.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= y.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
-    row = next;
-  }
-  return row[y.length] <= Math.max(1, Math.floor(Math.max(x.length, y.length) / 3));
-}
-
-// Words a rough echo can't get wrong without changing what was said: numbers, negations and names (a capital letter
-// past a sentence's first word; "I" aside). One of these unmatched means the two pieces say different things, however
-// many other words they share.
-const decisive = (/** @type {Word} */ w) =>
-  /\p{N}/u.test(w.key) || NEGATIONS.has(w.key) || w.key.endsWith("n't") || (!w.first && /^\p{Lu}/u.test(w.raw) && !/^i('|$)/.test(w.key));
 
 /** The longest run of `a`'s words found in order in `b`: which of each side's words it matched. */
 function matched(/** @type {Word[]} */ a, /** @type {Word[]} */ b) {
@@ -96,8 +80,7 @@ export function isEcho(/** @type {string} */ mine, /** @type {string} */ played)
     if (inB.filter((j) => b[j].sentence === s).length / said < ECHO_SHARE) return false;
   }
   const missed = b.filter((w, j) => sentences.has(w.sentence) && !usedB.has(j));
-  if (missed.some(decisive)) return false;
-  return a.every((w, i) => usedA.has(i) || (!decisive(w) && (SMALL.has(w.key) || missed.some((m) => alike(w.key, m.key)))));
+  return missed.every((w) => SMALL.has(w.key)) && a.every((w, i) => usedA.has(i) || SMALL.has(w.key));
 }
 
 const overlaps = (/** @type {Entry} */ x, /** @type {Entry} */ y) => x.start <= y.end + ECHO_SLACK_MS && y.start <= x.end + ECHO_SLACK_MS;

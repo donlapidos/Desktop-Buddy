@@ -149,7 +149,7 @@ export function createTasks({ here, icon, makeBrain, currentTarget, point, relea
    * @param {{ brain?: any, target?: any, title?: string, prompt?: string, tucked?: boolean }} [opts]
    */
   async function create({ brain = null, target, title, prompt, tucked = false } = {}) {
-    if (tasks.size >= MAX_TASKS) return { error: tr("You can have {n} tasks open at once. Close one first.", { n: MAX_TASKS }) };
+    if (tasks.size >= MAX_TASKS) return { retryable: true, error: tr("You can have {n} tasks open at once. Close one first.", { n: MAX_TASKS }) };
     const n = ++seq;
     const t = { id: `t${n}`, n, title: title ? shorten(title) : tr("Task {n}", { n }), state: "idle", target: target === undefined ? await currentTarget() : target, pendingConfirm: null, win: null };
     t.where = t.target ? { app: t.target.app_name, title: t.target.title } : null;
