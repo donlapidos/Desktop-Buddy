@@ -72,6 +72,18 @@ test("Forget keeps its count on a failed deletion and can retry", (t) => {
   assert.equal(createConversations({ file }).count(), 0);
 });
 
+test("closing one task reports a storage failure and retries without erasing another task", (t) => {
+  const file = temp(t);
+  const store = createConversations({ file });
+  for (const n of [1, 2]) store.save({ id: "t" + n, n, title: "Task", target: null, transcript: said("q", "a") });
+  const lock = t.mock.method(fs, "renameSync", () => { throw new Error("locked"); });
+  assert.equal(store.forget("t1"), false);
+  assert.equal(createConversations({ file }).count(), 2);
+  lock.mock.restore();
+  assert.equal(store.forget("t1"), true);
+  assert.deepEqual(createConversations({ file }).tasks().map(t => t.id), ["t2"]);
+});
+
 test("an idle running store removes an expired bubble from disk and preserves the task", (t) => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
   const file = temp(t);

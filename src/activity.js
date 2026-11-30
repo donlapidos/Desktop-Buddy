@@ -51,44 +51,71 @@ export function keepCopy(/** @type {string} */ file, /** @type {string} */ undoD
  * One change. `file` is what changed; `copy` its earlier version (replaced, edited); `after` the fingerprint Buddy
  * left it with, so undo can tell whether the user changed it since. `from` is who did it: "Buddy", a task, a routine.
  * `made`: the files a copy made (copy_files), each with its fingerprint; `file` is then the folder they went into.
- * @typedef {{ id: string, at: string, from: string, kind: "created" | "replaced" | "edited" | "document" | "ran" | "read" | "acted", summary: string, file?: string, copy?: string, after?: string | null, made?: { file: string, after: string | null }[], batchId?: string, copying?: boolean, undone?: string }} Change
+ * @typedef {{ id: string, at: string, from: string, kind: "created" | "replaced" | "edited" | "document" | "ran" | "read" | "acted", summary: string, file?: string, copy?: string, after?: string | null, beforeWrite?: string | null, made?: { file: string, after: string | null }[], batchId?: string, copying?: boolean, undone?: string }} Change
  */
 
 /** What can be undone, by kind. */
 export const UNDOABLE = new Set(["created", "replaced", "edited", "document"]);
 
 /**
- * @param {{ file: string, undoDir: string, trash: (file: string) => Promise<void>, onChange?: () => void }} o
+ * @param {{ file: string, undoDir: string, trash: (file: string) => Promise<void>, onChange?: () => void, onUndoSaveFailure?: () => void }} o
  */
-export function createActivity({ file, undoDir, trash, onChange }) {
+export function createActivity({ file, undoDir, trash, onChange, onUndoSaveFailure }) {
   /** @type {Change[]} */
   let entries = [];
+  // A crash between recording the intent and writing the file leaves nothing to undo if the original survives.
+  const untouched = (e) => e.beforeWrite === null ? !fs.existsSync(e.file) : fingerprint(e.file) === e.beforeWrite;
+  let recoveredWrites = false;
   try {
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (Array.isArray(saved)) entries = saved.filter((e) => e && typeof e.id === "string" && typeof e.summary === "string");
+    if (Array.isArray(saved)) {
+      entries = saved.filter((e) => e && typeof e.id === "string" && typeof e.summary === "string");
+      recoveredWrites = entries.some(e => e.beforeWrite !== undefined);
+      entries = entries.filter(e => e.beforeWrite === undefined || !untouched(e));
+    }
     for (const entry of entries) {
+      delete entry.beforeWrite;
       delete entry.copying; // An interrupted batch can be undone immediately after restart.
       // Older versions overwrote this particular backup with the source path.
       if (typeof entry.copy === "string" && path.basename(entry.copy).toLowerCase() === "from.txt") delete entry.copy;
     }
   } catch {}
 
-  const save = (refresh = true) => {
+  const save = (refresh = true, next = entries) => {
     const now = Date.now();
-    entries = entries.filter((e) => now - Date.parse(e.at) < KEEP_MS).slice(-MAX_ENTRIES);
+    const retained = next.filter((e) => now - Date.parse(e.at) < KEEP_MS).slice(-MAX_ENTRIES);
     let saved = false;
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const tmp = `${file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(entries, null, 1));
+      fs.writeFileSync(tmp, JSON.stringify(retained, null, 1));
       fs.renameSync(tmp, file);
+      entries = retained;
       saved = true;
     } catch {}
     if (refresh) onChange?.();
     return saved;
   };
+  if (recoveredWrites) save(false);
 
   return {
+    /** Save the undo record before touching the target. The first save is sufficient to recover after a crash.
+     * @param {Omit<Change, "id" | "at">} change @param {() => void} write */
+    applyWrite(change, write) {
+      const beforeWrite = change.copy ? fingerprint(change.copy) : null;
+      if (change.copy && !beforeWrite) throw new Error("Buddy couldn't read the undo copy. Your file was left alone.");
+      const entry = { ...change, beforeWrite, id: crypto.randomBytes(6).toString("hex"), at: new Date().toISOString() };
+      if (!save(false, [...entries, entry])) throw new Error("Buddy couldn't save the undo history. Your file was left alone.");
+      try {
+        write();
+      } catch (err) {
+        if ((change.kind === "created" && err.code === "EEXIST") || untouched(entry)) entries = entries.filter(e => e !== entry);
+        throw err;
+      } finally {
+        delete entry.beforeWrite;
+        save();
+      }
+    },
     /** Records a change. @param {Omit<Change, "id" | "at">} change @returns {Change} */
     add(change) {
       if (change.kind === "document" && change.file && change.after === undefined) {
@@ -98,7 +125,10 @@ export function createActivity({ file, undoDir, trash, onChange }) {
       const entry = batch || { ...change, id: crypto.randomBytes(6).toString("hex"), at: new Date().toISOString() };
       if (batch) Object.assign(entry, change);
       else entries.push(entry);
-      if (!save(!batch || !entry.copying) && entry.batchId) throw new Error("Couldn't save the undo history for these copies.");
+      if (!save(!batch || !entry.copying)) {
+        if (entry.batchId) throw new Error("Couldn't save the undo history for these copies.");
+        if (UNDOABLE.has(entry.kind)) onUndoSaveFailure?.();
+      }
       return entry;
     },
 

@@ -2,7 +2,7 @@
 // starts test copies with them). main.js imports this file only when one of those variables is set, so a normal
 // Buddy never loads it, and hands it what it needs as one kit (DevKit). Members main.js reassigns (settings, brain,
 // about, the marker's state) are read through the kit each time; the rest are fixed once the app is ready.
-import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain, nativeImage, nativeTheme, screen } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, screen } from "electron";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -1266,8 +1266,23 @@ function restoreTest(kit) {
       await answered("And undo that?");
       await wait(300);
       r.keptAfterAsk = kept();
-      tasks.close(listed[0].id);
-      await wait(300);
+      const blocked = path.join(app.getPath("userData"), "conversations.json.tmp");
+      fs.mkdirSync(blocked);
+      const original = dialog.showMessageBox;
+      try {
+        // Answer the real close path's retry prompt without putting a modal dialog on the test desktop.
+        dialog.showMessageBox = async (...args) => {
+          const options = args.at(-1);
+          r.retryOffered = options.message.includes("still saved") && options.buttons.includes("Try again");
+          r.stoppedBeforeRetry = !tasks.count() && kept().includes(listed[0].id);
+          fs.rmdirSync(blocked);
+          return { response: 0, checkboxChecked: false };
+        };
+        await tasks.close(listed[0].id);
+      } finally {
+        dialog.showMessageBox = original;
+        if (fs.existsSync(blocked)) fs.rmdirSync(blocked);
+      }
       r.keptAfterClose = kept();
     }
     console.log("RESTORE_SECOND", JSON.stringify(r));

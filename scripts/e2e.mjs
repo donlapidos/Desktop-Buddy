@@ -859,6 +859,9 @@ const CHECKS = {
         !/How do I sort column B\?/.test(followUp) && "the follow-up didn't include the earlier question",
         !(b.bubble ?? []).some((l) => /Where is Save As/.test(l.text)) && `the bubble's conversation didn't come back: ${JSON.stringify(b.bubble)}`,
         !b.keptAfterAsk?.includes("t1") && "the task wasn't kept after its follow-up",
+        !b.retryOffered && "a task deletion failure didn't offer to try again",
+        !b.stoppedBeforeRetry && "the task wasn't stopped before the deletion retry",
+        !b.keptAfterClose?.includes("bubble") && "retrying the task deletion lost the bubble conversation",
         b.keptAfterClose?.includes("t1") && "closing the task didn't forget it",
       ].filter(Boolean);
     } finally {

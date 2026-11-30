@@ -1,4 +1,11 @@
 {
+ "Buddy couldn't save this change in Activity. You can still undo it until Buddy closes.": "Buddy no pudo guardar este cambio en Actividad. Puedes deshacerlo hasta que se cierre Buddy.",
+ "Meeting recovery is working again.": "La recuperación de la reunión vuelve a funcionar.",
+ "Buddy can't save a recovery copy of this meeting. Retrying…": "Buddy no puede guardar una copia de recuperación de esta reunión. Reintentando…",
+ "Taking notes · recovery unavailable": "Tomando notas · recuperación no disponible",
+ "The task stopped, but its conversation is still saved.": "La tarea se detuvo, pero su conversación sigue guardada.",
+ "Buddy couldn't delete the conversation for “{title}”.": "Buddy no pudo eliminar la conversación de «{title}».",
+ "Keep conversation": "Conservar conversación",
  "Thinking…": "Pensando…",
  "Getting the screen ready…": "Preparando la pantalla…",
  "Reading what you marked…": "Leyendo lo que marcaste…",

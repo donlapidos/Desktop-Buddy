@@ -29,11 +29,12 @@ const shorten = (text, n = 34) => {
  *   clearAnnotations?: (owner: string, ms?: number) => void,
  *   explain: (plate: object, observed: any) => void,  // opens a plate seen in `observed` (the task's window)
  *   onChange: (tasks: object[]) => void,               // the island's chips
- *   keep?: { save: (c: any) => void, forget: (id: string) => void, tasks: () => any[] }, // conversations.js
+ *   keep?: { save: (c: any) => void, forget: (id: string) => boolean, tasks: () => any[] }, // conversations.js
+ *   retryForget: (title: string) => Promise<boolean>,
  *   trace?: (entry: object) => void,                   // timing.log: a refused state change is a bug
  * }} deps
  */
-export function createTasks({ here, icon, makeBrain, currentTarget, point, release, annotate, clearAnnotations, explain, onChange, keep, trace }) {
+export function createTasks({ here, icon, makeBrain, currentTarget, point, release, annotate, clearAnnotations, explain, onChange, keep, retryForget, trace }) {
   const tasks = new Map();
   let seq = 0;
   // Buddy quitting closes every task window; that keeps their conversations instead of forgetting them.
@@ -196,16 +197,18 @@ export function createTasks({ here, icon, makeBrain, currentTarget, point, relea
     return back;
   }
 
-  function stop(t) {
+  async function stop(t) {
     if (!tasks.has(t.id)) return;
     tasks.delete(t.id);
     t.brain.cancel();
     t.pendingConfirm?.("deny");
     t.pendingConfirm = null;
     release(t.id, 0);
-    keep?.forget(t.id);
     if (alive(t)) t.win.destroy();
     changed();
+    while (!quitting && keep && !keep.forget(t.id)) {
+      if (!await retryForget(t.title)) break;
+    }
   }
 
   // Island chip: open a tucked-away task, or tuck away an open one.

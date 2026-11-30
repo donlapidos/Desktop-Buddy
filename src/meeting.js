@@ -183,25 +183,39 @@ export const notesTitle = (/** @type {Date} */ d) => `Meeting notes ${d.getFullY
  *   progressFile: string,
  *   started?: Date,
  *   onEntry?: (entry: Entry, entries: Entry[]) => void,
+ *   onRecoveryChange?: (ready: boolean) => void,
  *   trace?: (entry: object) => void,
  * }} deps
  */
-export function createMeetingNotes({ transcribe, complete, write, progressFile, started = new Date(), onEntry, trace }) {
+export function createMeetingNotes({ transcribe, complete, write, progressFile, started = new Date(), onEntry, onRecoveryChange, trace }) {
   const transcript = createTranscript();
   let queue = Promise.resolve();
   let pieces = 0;
   let discarded = false;
+  /** @type {NodeJS.Timeout | undefined} */
+  let retry;
   const save = () => {
     try {
       fs.writeFileSync(`${progressFile}.tmp`, JSON.stringify({ started: started.toISOString(), entries: transcript.entries() }));
       fs.renameSync(`${progressFile}.tmp`, progressFile);
     } catch (err) {
       trace?.({ kind: "meeting-save-failed", why: String(err?.message ?? err).slice(0, 200) });
+      if (!retry) onRecoveryChange?.(false);
+      clearTimeout(retry);
+      retry = setTimeout(save, 5000);
+      retry.unref();
+      return;
+    }
+    if (retry) {
+      clearTimeout(retry);
+      retry = undefined;
+      onRecoveryChange?.(true);
     }
   };
   save();
   return {
     started,
+    recoveryReady: () => !retry,
     /** A piece of sound, cut at a pause. @param {{ who: Who, start: number, end: number, pcm: Float32Array }} p */
     piece(p) {
       if (discarded || (p.who !== "you" && p.who !== "others") || !p.pcm?.length) return;
@@ -209,6 +223,7 @@ export function createMeetingNotes({ transcribe, complete, write, progressFile, 
       queue = queue.then(async () => {
         /** @type {{ text?: string, error?: string }} */
         const r = await transcribe(p.pcm).catch((err) => ({ error: String(err?.message ?? err) }));
+        if (discarded) return;
         if (r.error && r.error !== "silence") trace?.({ kind: "meeting-transcribe-failed", why: String(r.error).slice(0, 200) });
         const entry = { who: p.who, start: p.start, end: p.end, text: r.text ?? "" };
         if (transcript.add(entry)) {
@@ -221,7 +236,8 @@ export function createMeetingNotes({ transcribe, complete, write, progressFile, 
     /** A meeting that never got going: its saved transcript goes, and later pieces are ignored. */
     discard() {
       discarded = true;
-      fs.rmSync(progressFile, { force: true });
+      clearTimeout(retry);
+      removeSnapshots(progressFile, trace);
     },
     /** Everything heard so far, for questions during the meeting. */
     text: () => transcriptText(transcript.entries()),
@@ -245,11 +261,26 @@ export function createMeetingNotes({ transcribe, complete, write, progressFile, 
       }
       const title = notesTitle(started);
       const file = await write(title, notesDocument({ title, started, entries, notes, problem }));
-      fs.rmSync(progressFile, { force: true });
+      clearTimeout(retry);
+      removeSnapshots(progressFile, trace);
       trace?.({ kind: "meeting-finished", pieces, entries: entries.length, notes: !!notes });
       return { file, problem, entries: entries.length };
     },
   };
+}
+
+function removeSnapshots(/** @type {string} */ file, /** @type {(entry: object) => void} */ trace = undefined) {
+  const remove = () => {
+    try {
+      fs.rmSync(file, { force: true });
+      fs.rmSync(file + ".tmp", { force: true });
+    } catch (err) {
+      trace?.({ kind: "meeting-cleanup-failed", why: err.code });
+      // The session has ended. Retry a temporary Windows lock without holding the app open.
+      if (["EBUSY", "EPERM", "EACCES"].includes(err.code)) setTimeout(remove, 30_000).unref();
+    }
+  };
+  remove();
 }
 
 /**
@@ -259,11 +290,19 @@ export function createMeetingNotes({ transcribe, complete, write, progressFile, 
  */
 export async function recoverTranscript(progressFile, write) {
   let saved;
-  try {
-    saved = JSON.parse(fs.readFileSync(progressFile, "utf8"));
-  } catch {
-    return null;
+  // A successful rename consumes the temporary file. A complete one left behind is the next snapshot.
+  for (const candidate of [progressFile + ".tmp", progressFile]) {
+    try {
+      const value = JSON.parse(fs.readFileSync(candidate, "utf8"));
+      if (Array.isArray(value?.entries) && value.entries.every(e => e && (e.who === "you" || e.who === "others") && typeof e.text === "string")) {
+        saved = value;
+        break;
+      }
+    } catch (err) {
+      if (err.code !== "ENOENT" && !(err instanceof SyntaxError)) throw err;
+    }
   }
+  if (!saved) return null;
   const t = createTranscript();
   t.restore(Array.isArray(saved?.entries) ? saved.entries : []);
   const started = new Date(saved?.started ?? Date.now());
@@ -273,7 +312,7 @@ export async function recoverTranscript(progressFile, write) {
     const title = `${notesTitle(started)} (recovered)`;
     file = await write(title, notesDocument({ title, started, entries, notes: null, problem: "Buddy closed before the meeting ended" }));
   }
-  fs.rmSync(progressFile, { force: true });
+  removeSnapshots(progressFile);
   return file;
 }
 
@@ -282,9 +321,10 @@ export const newTranscriptFile = (/** @type {string} */ dir) => path.join(dir, `
 
 /** Snapshot at startup, including the single recovery file used by earlier versions. */
 export function pendingTranscripts(/** @type {string} */ dir) {
-  return fs.readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && /^meeting-in-progress(?:-[a-f0-9-]{36})?\.json$/.test(entry.name))
-    .map((entry) => path.join(dir, entry.name));
+  const files = fs.readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^meeting-in-progress(?:-[a-f0-9-]{36})?\.json(?:\.tmp)?$/.test(entry.name))
+    .map((entry) => path.join(dir, entry.name.replace(/\.tmp$/, "")));
+  return [...new Set(files)];
 }
 
 /**

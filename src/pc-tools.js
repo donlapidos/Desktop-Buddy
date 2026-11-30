@@ -18,7 +18,7 @@
 // - Web pages: only public http(s) addresses, never this PC or the local network (redirects included); their text is
 //   marked as information, not instructions.
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { lookup as dnsLookup } from "node:dns";
 import dns from "node:dns/promises";
@@ -504,6 +504,7 @@ function runPowerShell(command, { cwd, timeoutMs, signal, wall = {} }) {
  *   ask: (summary: string, note?: string, scope?: string, detail?: string) => Promise<boolean>,   // scope: approvals.js; detail: shown in full
  *   status: (text: string) => void,
  *   record?: (change: Omit<import("./activity.js").Change, "id" | "at" | "from">) => void,
+ *   writeWithUndo?: (change: Omit<import("./activity.js").Change, "id" | "at" | "from">, write: () => void) => void,
  *   commands?: boolean,                                                         // the user lets Buddy run commands
  *   wall?: { name?: string, cache?: string, shipped?: string | null },         // the commands' container (wall.ps1)
  *   signal?: AbortSignal,
@@ -518,6 +519,17 @@ const MAX_COPY_FILES = 1000;
 const MAX_COPY_BYTES = 2 * 1024 ** 3;
 const MAX_FILE_BYTES = 20 * 1048576; // read_file and edit_file load the whole file
 const DEFAULT_LINES = 2000;
+
+/** @param {PcContext} ctx @param {Omit<import("./activity.js").Change, "id" | "at" | "from"> & { file: string }} change @param {string} text */
+function writeText(ctx, change, text) {
+  change.after = createHash("sha256").update(text).digest("hex");
+  const write = () => fs.writeFileSync(change.file, text, { flag: change.kind === "created" ? "wx" : "w" });
+  if (ctx.writeWithUndo) ctx.writeWithUndo(change, write);
+  else {
+    write();
+    ctx.record?.(change);
+  }
+}
 
 /** Runs one PC tool. Resolves what the model is told. @param {string} name @param {any} input @param {PcContext} ctx */
 export async function runPcTool(name, input, ctx) {
@@ -588,8 +600,7 @@ export async function runPcTool(name, input, ctx) {
       ctx.status(exists ? "Updating a file…" : "Making a file…");
       const copy = exists ? keepCopy(j.full, ctx.undoDir) : undefined;
       fs.mkdirSync(path.dirname(j.full), { recursive: true });
-      fs.writeFileSync(j.full, input.content);
-      ctx.record?.({ kind: exists ? "replaced" : "created", summary: `${exists ? "Replaced" : "Created"} ${placeWords(j.full, p)}`, file: j.full, copy, after: fingerprint(j.full) });
+      writeText(ctx, { kind: exists ? "replaced" : "created", summary: `${exists ? "Replaced" : "Created"} ${placeWords(j.full, p)}`, file: j.full, copy }, input.content);
       return `${exists ? "Replaced" : "Created"} ${j.full} (${input.content.length} characters).`;
     }
 
@@ -621,8 +632,7 @@ export async function runPcTool(name, input, ctx) {
       ctx.status("Updating a file…");
       const copy = keepCopy(j.full, ctx.undoDir);
       const next = input.replace_all ? text.split(old).join(String(input.new_text ?? "")) : text.replace(old, () => String(input.new_text ?? ""));
-      fs.writeFileSync(j.full, next);
-      ctx.record?.({ kind: "edited", summary: `Changed ${placeWords(j.full, p)}`, file: j.full, copy, after: fingerprint(j.full) });
+      writeText(ctx, { kind: "edited", summary: `Changed ${placeWords(j.full, p)}`, file: j.full, copy }, next);
       return `Changed ${j.full} (${input.replace_all ? times : 1} place${(input.replace_all ? times : 1) === 1 ? "" : "s"}).`;
     }
 
