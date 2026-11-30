@@ -108,7 +108,7 @@ export const CAP = Object.freeze({ max: 10_000 });
 
 /**
  * @typedef {{ every: "day" | "weekday" | "week" | "hours", time: string, days: number[], hours: number }} Schedule
- * @typedef {{ id: string, name: string, prompt: string, schedule: Schedule, enabled: boolean, lastRun: string | null }} Routine
+ * @typedef {{ id: string, name: string, prompt: string, schedule: Schedule, enabled: boolean, lastRun: string | null, checkedThrough?: string }} Routine
  * @typedef {{
  *   voice: number, speed: number, talkBack: string, accent: string, appearance: string,
  *   hotkeys: Record<HotkeyName, string>, provider: string, model: string, providerModels: Record<string, string>, providerURLs: Record<string, string>, effort: string, dictateStop: string, language: string,
@@ -172,6 +172,7 @@ export function routine(r) {
     },
     enabled: r.enabled !== false,
     lastRun: typeof r.lastRun === "string" && !Number.isNaN(Date.parse(r.lastRun)) ? r.lastRun : null,
+    ...(typeof r.checkedThrough === "string" && Number.isFinite(Date.parse(r.checkedThrough)) && { checkedThrough: r.checkedThrough }),
   };
 }
 

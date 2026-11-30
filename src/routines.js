@@ -1,6 +1,6 @@
 // When routines run. A routine is a task Buddy starts on a schedule ("weekdays at 9:00, summarise my unread mail"); it
 // runs in its own task window, tucked into the island, under the same Agents rules as any task, so anything that
-// needs the user's OK waits for them. Times are local. These functions are pure; main.js does the running.
+// needs the user's OK waits for them. Times are local. The schedule calculations are pure.
 
 /** @typedef {import("./settings.js").Schedule} Schedule */
 /** @typedef {import("./settings.js").Routine} Routine */
@@ -8,6 +8,23 @@
 // A run missed by less than this (the PC was asleep, or Buddy wasn't running) still happens, once; an older one is
 // skipped, so a laptop opened on Monday doesn't replay the weekend.
 export const CATCH_UP_MS = 6 * 60 * 60_000;
+
+/** Share one pending start between scheduler ticks and the Run now button.
+ * @param {(r: Routine) => Promise<{ id?: string, error?: string, retryable?: boolean }>} create
+ * @param {(r: Routine) => void} started */
+export function createRoutineStarter(create, started) {
+  const pending = new Map();
+  return (/** @type {Routine} */ r) => {
+    if (!pending.has(r.id)) {
+      const attempt = Promise.resolve().then(() => create(r)).then((result) => {
+        if (result.id) started(r);
+        return result;
+      }).finally(() => pending.delete(r.id));
+      pending.set(r.id, attempt);
+    }
+    return pending.get(r.id);
+  };
+}
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 

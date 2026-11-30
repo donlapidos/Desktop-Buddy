@@ -91,6 +91,9 @@ export function createActivity({ file, undoDir, trash, onChange }) {
   return {
     /** Records a change. @param {Omit<Change, "id" | "at">} change @returns {Change} */
     add(change) {
+      if (change.kind === "document" && change.file && change.after === undefined) {
+        change = { ...change, after: fingerprint(change.file) };
+      }
       const batch = change.batchId && entries.find(e => e.batchId === change.batchId);
       const entry = batch || { ...change, id: crypto.randomBytes(6).toString("hex"), at: new Date().toISOString() };
       if (batch) Object.assign(entry, change);
@@ -142,6 +145,8 @@ export function createActivity({ file, undoDir, trash, onChange }) {
         return { ok: true, message: left.length === 1 ? `${path.basename(left[0].file)} is in the Recycle Bin.` : `The ${left.length} copies are in the Recycle Bin.` };
       }
       const now = fingerprint(e.file);
+      if (!now && fs.existsSync(e.file)) return { ok: false, message: "Buddy couldn't check the file. Try again when it's available." };
+      if (now && !e.after && !force) return { ok: false, changed: true, message: "Buddy can't verify whether this file has changed. Undoing could lose your edits." };
       if (now && e.after && now !== e.after && !force) return { ok: false, changed: true, message: `${name} has changed since Buddy did this. Undoing would lose those changes.` };
       if (e.kind === "created" || e.kind === "document") {
         if (now) {

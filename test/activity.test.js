@@ -30,6 +30,22 @@ function pc() {
   return { places, bin, log, activity, make, ctx };
 }
 
+test("new meeting documents and legacy documents require confirmation before discarding unverified edits", async () => {
+  const { places, activity, log, make } = pc();
+  const file = path.join(places.workDir, "notes.docx");
+  fs.writeFileSync(file, "original");
+  const entry = activity.add({ kind: "document", file, summary: "Wrote meeting notes", from: "Buddy" });
+  assert.equal(entry.after, fingerprint(file));
+  fs.writeFileSync(file, "edited");
+  assert.equal((await make().undo(entry.id)).changed, true);
+  delete entry.after;
+  fs.writeFileSync(log, JSON.stringify([entry]));
+  const legacy = make();
+  assert.equal((await legacy.undo(entry.id)).changed, true);
+  assert.equal(fs.readFileSync(file, "utf8"), "edited");
+  assert.equal((await legacy.undo(entry.id, { force: true })).ok, true);
+});
+
 test("undo restores the exact bytes of a file named from.txt", async () => {
   const { places, activity, ctx } = pc();
   const file = path.join(places.workDir, "from.txt");

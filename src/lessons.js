@@ -58,8 +58,8 @@ export function cleanLesson(/** @type {any} */ raw, { id = null, now = Date.now(
  * The lesson that comes with Buddy, for someone who hasn't chosen an AI yet (the welcome's "See Buddy in action
  * first"): Windows' own Calculator, which every Windows 10 and 11 PC has and which holds nothing of theirs (Notepad
  * reopens the user's own unsaved tabs, so it isn't used). Its controls are named in Windows' language, so it's offered
- * only when Windows is in English (main.js). The last step is done when the menu closes, whatever mode is picked: a
- * Calculator already in Scientific mode would never show "Sine" anew. Captions are translated as it plays.
+ * only when Windows is in English (main.js). Menu closure ends the pointing step. The starter separately checks
+ * the active Calculator view before reporting success. Captions are translated as it plays.
  */
 export const STARTER = Object.freeze({
   title: N("Switch Calculator to scientific mode"),
@@ -69,6 +69,17 @@ export const STARTER = Object.freeze({
     { caption: N("Now choose Scientific"), target: "Scientific Calculator", role: "option", done_when: [] },
   ]),
 });
+
+/** The Scientific view itself, independent of the similarly named navigation option. */
+export function calculatorIsScientific(/** @type {any} */ node) {
+  if (!node || node.states?.includes("offscreen")) return false;
+  const id = node.native_id?.value;
+  if (node.bounds?.width > 0 && node.bounds?.height > 0) {
+    if (id === "ScientificOperators" || id === "logBase10Button") return true;
+    if (id === "Header" && node.name === "Scientific") return true;
+  }
+  return (node.children ?? []).some(calculatorIsScientific);
+}
 
 /** The app a lesson is for, in words: "EXCEL.EXE" is "Excel". */
 export const appName = (/** @type {string} */ app) => {

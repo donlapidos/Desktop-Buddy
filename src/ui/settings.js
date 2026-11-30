@@ -396,7 +396,13 @@ function renderClaudeRest() {
     : c ? t("{n} conversations, in words only (no screenshots), so they carry on after Buddy restarts. Closing a task forgets it.", { n: c })
     : t("None kept. What you ask and Buddy's replies are kept, in words only, so they carry on after Buddy restarts.")}`;
   const forget = el("button", { className: "btn", textContent: t("Forget"), disabled: !c });
-  forget.addEventListener("click", async () => render(await window.buddy.settingsClear("conversations")));
+  forget.addEventListener("click", async () => {
+    try {
+      render(await window.buddy.settingsClear("conversations"));
+    } catch {
+      $("conversations-count").textContent = t("Buddy couldn't delete the saved conversations. Try again.");
+    }
+  });
   $("conversations-actions").replaceChildren(forget);
   const kb = S.data.logBytes;
   const size = kb < 1024 ? t("{n} bytes", { n: kb }) : t("{n} KB", { n: Math.round(kb / 1024) });

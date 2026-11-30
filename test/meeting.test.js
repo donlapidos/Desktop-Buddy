@@ -78,6 +78,9 @@ test("overlapping replies preserve changes to decisions, people, numbers, and wo
   for (const [first, reply] of [
     ["I approve the release", "I do not approve the release"],
     ["Sam owns the contract", "Sara owns the contract"],
+    ["Sam owns the contract", "Pam owns the contract"],
+    ["We should ship this release", "We should skip this release"],
+    ["Set the fee to $50", "Set the fee to €50"],
     ["We need 15 licenses", "We need 50 licenses"],
     ["Sam pays Alex", "Alex pays Sam"],
     ["The change is -12 percent", "The change is 12 percent"],

@@ -11,6 +11,16 @@ const temp = (t) => {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return path.join(dir, "lessons.json");
 };
+
+test("the Calculator starter verifies the active mode independently of its menu", async () => {
+  const { calculatorIsScientific } = await import("../src/lessons.js");
+  const header = (name) => ({ name, role: "statictext", bounds: { width: 80, height: 20 }, native_id: { value: "Header" } });
+  const option = { name: "Scientific Calculator", role: "option", native_id: { value: "Scientific" } };
+  assert.equal(calculatorIsScientific({ children: [header("Standard"), option] }), false);
+  assert.equal(calculatorIsScientific({ children: [header("Programmer")] }), false);
+  assert.equal(calculatorIsScientific({ children: [header("Scientific")] }), true);
+  assert.equal(calculatorIsScientific({ children: [{ ...header("Scientific"), states: ["offscreen"] }] }), false);
+});
 const SORT = {
   title: "Sort a column from largest to smallest",
   app: "EXCEL.EXE",
