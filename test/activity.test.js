@@ -26,9 +26,46 @@ function pc() {
   const log = path.join(places.buddyData, "activity.json");
   const make = () => createActivity({ file: log, undoDir, trash: async (f) => fs.renameSync(f, path.join(bin, path.basename(f))) });
   const activity = make();
-  const ctx = { places, undoDir, ask: async () => true, status: () => {}, commands: true, record: (c) => activity.add({ ...c, from: "Buddy" }) };
+  const ctx = { places, undoDir, ask: async () => true, status: () => {}, commands: true,
+    record: (c) => activity.add({ ...c, from: "Buddy" }),
+    writeWithUndo: (change, write) => activity.applyWrite({ ...change, from: "Buddy" }, write) };
   return { places, bin, log, activity, make, ctx };
 }
+
+test("file writes stop before changing the target when the undo journal is locked", async () => {
+  const { places, log, activity, ctx } = pc();
+  fs.mkdirSync(log + ".tmp");
+  const target = path.join(places.workDir, "existing.txt");
+  fs.writeFileSync(target, "original");
+  for (const [tool, input] of [
+    ["write_file", { path: "new.txt", content: "new" }],
+    ["write_file", { path: "existing.txt", content: "replacement" }],
+    ["edit_file", { path: "existing.txt", old_text: "original", new_text: "edited" }],
+  ]) {
+    await assert.rejects(runPcTool(tool, input, ctx), /undo/i);
+    assert.equal(fs.existsSync(path.join(places.workDir, "new.txt")), false);
+    assert.equal(fs.readFileSync(target, "utf8"), "original");
+    assert.equal(activity.list().length, 0);
+  }
+});
+
+test("after a crash the journal offers Undo only for a write that reached the target", async () => {
+  const { places, log, make, ctx } = pc();
+  const file = path.join(places.workDir, "existing.txt");
+  fs.writeFileSync(file, "first");
+  let prepared;
+  const apply = ctx.writeWithUndo;
+  ctx.writeWithUndo = (change, write) => apply(change, () => { prepared = fs.readFileSync(log); write(); });
+  await runPcTool("edit_file", { path: "existing.txt", old_text: "first", new_text: "second" }, ctx);
+  fs.writeFileSync(log, prepared);
+  const resumed = make();
+  assert.equal((await resumed.undo(resumed.list()[0].id)).ok, true);
+  assert.equal(fs.readFileSync(file, "utf8"), "first");
+  fs.writeFileSync(log, prepared);
+  assert.deepEqual(make().list(), []);
+  fs.writeFileSync(file, "later work");
+  assert.deepEqual(make().list(), [], "an unapplied change cannot reappear on a later restart");
+});
 
 test("new meeting documents and legacy documents require confirmation before discarding unverified edits", async () => {
   const { places, activity, log, make } = pc();

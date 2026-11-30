@@ -97,6 +97,55 @@ test("overlapping replies preserve changes to decisions, people, numbers, and wo
   }
 });
 
+test("a locked recovery file warns once, saves the latest words and retries even during silence", { timeout: 5000 }, async (t) => {
+  const dir = tempDir(t);
+  const progressFile = newTranscriptFile(dir);
+  const notices = [];
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const lock = t.mock.method(fs, "renameSync", () => { throw new Error("locked"); });
+  let heard;
+  const ready = new Promise(resolve => { heard = resolve; });
+  const notes = createMeetingNotes({ progressFile, transcribe: async () => ({ text: "latest words" }),
+    write: async () => "doc", complete: async () => "", onEntry: heard, onRecoveryChange: ok => notices.push(ok) });
+  notes.piece({ who: "you", start: 0, end: 100, pcm: new Float32Array([1]) });
+  await ready;
+  assert.deepEqual(notices, [false]);
+  assert.deepEqual(pendingTranscripts(dir), [progressFile]);
+  lock.mock.restore();
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(notices, [false, true]);
+  assert.match(fs.readFileSync(progressFile, "utf8"), /latest words/);
+  await notes.finish();
+  assert.deepEqual(pendingTranscripts(dir), []);
+});
+
+test("recovery uses the complete temporary snapshot, even if the main file never existed", async t => {
+  const dir = tempDir(t);
+  for (const primary of [false, true]) {
+    const file = newTranscriptFile(dir);
+    const entry = { who: "you", start: 0, end: 1000, text: "latest words" };
+    if (primary) fs.writeFileSync(file, JSON.stringify({ entries: [] }));
+    fs.writeFileSync(file + ".tmp", JSON.stringify({ entries: [entry] }));
+    assert.deepEqual(pendingTranscripts(dir), [file]);
+    assert.equal(await recoverTranscript(file, async (_, md) => { assert.match(md, /latest words/); return "doc"; }), "doc");
+    assert.deepEqual(pendingTranscripts(dir), []);
+  }
+});
+
+test("a locked recovery file during cleanup still returns the saved document and retries removal", async t => {
+  const file = newTranscriptFile(tempDir(t));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const notes = createMeetingNotes({ progressFile: file, transcribe: async () => ({}), complete: async () => "", write: async () => "saved.docx" });
+  const lock = t.mock.method(fs, "rmSync", () => { throw Object.assign(new Error("locked"), { code: "EBUSY" }); });
+  try {
+    assert.equal((await notes.finish()).file, "saved.docx");
+  } finally {
+    lock.mock.restore();
+  }
+  t.mock.timers.tick(30_000);
+  assert.equal(fs.existsSync(file), false);
+});
+
 test("a failed recovery leaves the original transcript available for another attempt", { timeout: 5000 }, async (t) => {
   const dir = tempDir(t);
   const file = path.join(dir, "meeting-in-progress.json");

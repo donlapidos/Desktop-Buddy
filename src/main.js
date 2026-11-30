@@ -227,6 +227,9 @@ function startActivity() {
         }
       : (file) => shell.trashItem(file),
     onChange: () => settingsWindow?.refresh(),
+    onUndoSaveFailure: () => {
+      void dialog.showMessageBox({ type: "warning", message: t("Buddy couldn't save this change in Activity. You can still undo it until Buddy closes.") });
+    },
   });
 }
 // ---------- What thinking costs (costs.js): each answer's spend, the month's, and the limit ----------
@@ -366,6 +369,10 @@ const meetings = createMeetingSession({
     },
     write: writeNotes,
     progressFile: newTranscriptFile(app.getPath("userData")),
+    onRecoveryChange: (ready) => {
+      showMeetingLine();
+      notice(ready ? t("Meeting recovery is working again.") : t("Buddy can't save a recovery copy of this meeting. Retrying…"));
+    },
     trace,
   }),
   onState: (state) => {
@@ -390,7 +397,8 @@ function showMeetingLine() {
   const m = meetings.notes();
   if (meetings.state !== "on" || !m) return;
   const minutes = Math.floor((Date.now() - m.started.getTime()) / 60000);
-  islandFacts.meeting = minutes < 1 ? t("Taking notes") : t("Taking notes · {n} min", { n: minutes });
+  islandFacts.meeting = !m.recoveryReady() ? t("Taking notes · recovery unavailable")
+    : minutes < 1 ? t("Taking notes") : t("Taking notes · {n} min", { n: minutes });
   showIsland();
 }
 
@@ -1896,6 +1904,11 @@ function prepareScreenImage(image) {
 // to the test's stand-in, or to a port nothing listens on (port 1), and finds no Blender to open.
 const blender = createBlender(process.env.BUDDY_E2E ? { port: Number(process.env.BUDDY_BLENDER_TEST_PORT) || 1, find: () => null } : {});
 const providerUI = () => ({ apiKey: loadApiKey() ?? "", provider: currentProvider(), baseURL: providerURL() ?? undefined, commands: () => settings.commands, readFolders, connectors: connectorsUI, blender,
+  writeWithUndo: (change, write) => {
+    if (!activity) throw new Error("Buddy couldn't open the undo history. Your file was left alone.");
+    activity.applyWrite(change, write);
+    trace({ kind: "activity", what: change.kind });
+  },
   screenContext: () => settings.screenContext, advanced: () => settings.advanced, prepareImage: prepareScreenImage, ...spendUI() });
 
 function startBrain() {
@@ -1960,6 +1973,14 @@ function startTasks() {
       if (island && !island.isDestroyed()) island.webContents.send("tasks", list);
     },
     keep: conversations ?? undefined,
+    retryForget: async (title) => {
+      const { response } = await dialog.showMessageBox({
+        type: "warning", message: t("The task stopped, but its conversation is still saved."),
+        detail: t("Buddy couldn't delete the conversation for “{title}”.", { title }),
+        buttons: [t("Try again"), t("Keep conversation")], defaultId: 0, cancelId: 1,
+      });
+      return response === 0;
+    },
     trace,
   });
 }

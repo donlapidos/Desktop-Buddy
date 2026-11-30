@@ -90,8 +90,9 @@ export function createConversations({ file, now = Date.now }) {
   /** @param {string} id */
   function forget(id) {
     const next = new Map(kept);
-    if (next.delete(id)) write(next);
+    const saved = !next.delete(id) || write(next);
     prune();
+    return saved;
   }
 
   return {

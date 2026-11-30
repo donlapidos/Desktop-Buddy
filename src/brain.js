@@ -747,6 +747,7 @@ const spokenNote = (lang) =>
  *   documentsDir?: string,
  *   dataDir?: string,
  *   record?: (change: Omit<import("./activity.js").Change, "id" | "at">) => void,
+ *   writeWithUndo?: (change: Omit<import("./activity.js").Change, "id" | "at">, write: () => void) => void,
  *   usage?: (provider: string, model: string, usage: any) => void,
  *   mayCall?: () => string | null,
  *   commands?: () => boolean,
@@ -1315,6 +1316,10 @@ export class Brain {
       status: (text) => this.ui.status(text),
       signal: this.abort?.signal,
       commands: this.commands,
+      writeWithUndo: this.ui.writeWithUndo && ((change, write) => {
+        this.ui.writeWithUndo({ ...change, from: this.ui.source ?? "Buddy" }, write);
+        if (change.kind === "created" && change.file) this.made.push(change.file);
+      }),
       record: (change) => {
         if (change.kind === "created" && change.file && !change.copying) this.made.push(change.file);
         this.ui.record?.({ ...change, from: this.ui.source ?? "Buddy" });
