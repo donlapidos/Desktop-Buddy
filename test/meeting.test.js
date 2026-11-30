@@ -119,6 +119,23 @@ test("a locked recovery file warns once, saves the latest words and retries even
   assert.deepEqual(pendingTranscripts(dir), []);
 });
 
+test("words still being transcribed when a meeting is discarded don't bring its transcript back", { timeout: 5000 }, async (t) => {
+  const dir = tempDir(t);
+  let started, finish;
+  const begun = new Promise((resolve) => { started = resolve; });
+  const heard = new Promise((resolve) => { finish = resolve; });
+  let entries = 0;
+  const notes = createMeetingNotes({ progressFile: newTranscriptFile(dir), write: async () => "doc", complete: async () => "",
+    transcribe: async () => { started(); await heard; return { text: "late words" }; }, onEntry: () => entries++ });
+  notes.piece({ who: "you", start: 0, end: 100, pcm: new Float32Array([1]) });
+  await begun;
+  notes.discard();
+  finish();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(entries, 0);
+  assert.deepEqual(pendingTranscripts(dir), [], "a discarded meeting would be recovered at the next start");
+});
+
 test("recovery uses the complete temporary snapshot, even if the main file never existed", async t => {
   const dir = tempDir(t);
   for (const primary of [false, true]) {
