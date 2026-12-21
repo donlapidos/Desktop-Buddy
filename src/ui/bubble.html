@@ -74,6 +74,8 @@
   #confirm .exact { margin: 0; max-height: 9.5em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 Consolas, "Cascadia Mono", monospace; padding: 7px 9px; border-radius: 8px; background: rgba(255,255,255,.06); color: #e9ebef; }
   #confirm .exact[hidden] { display: none; }
   #confirm .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  #confirm #trust { align-self: flex-start; }
+  #confirm #trust[hidden] { display: none; }
   #marks { display: none; flex-wrap: wrap; gap: 6px; align-items: center; }
   #marks.on { display: flex; }
   .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 9px 3px 3px; border-radius: 999px; background: color-mix(in srgb, var(--buddy) 16%, transparent); color: color-mix(in srgb, var(--buddy) 18%, white); font-size: 12.5px; }
@@ -172,6 +174,7 @@
       <button class="btn ghost" data-d="always" data-t>Allow for this task</button>
       <button class="btn deny" data-d="deny" data-t>Don't</button>
     </div>
+    <button class="btn ghost" id="trust" data-d="trust" hidden data-t>Always allow in this app</button>
   </div>
   <div id="tip" hidden><span id="tip-text"></span><button id="tip-show" type="button" data-t hidden>Show me</button><button id="tip-do" type="button"></button></div>
   <div id="connect-offer" hidden role="status"><span id="connect-offer-text"></span><button id="connect-yes" type="button" data-t>Connect</button><button id="connect-later" class="quiet" type="button" data-t>Not now</button><button id="connect-never" class="quiet" type="button" data-t>Don't ask again</button></div>

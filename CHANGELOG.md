@@ -13,6 +13,10 @@
   what you said into text, so the answer doesn't wait for that afterwards. And when you just ask where something is
   ("where's the Sort button?"), Buddy stops listening about half a second sooner. Holding the key to talk, and
   dictation, work as before.
+* **Stop approving every step in apps you trust:** the approval card now offers **Always allow in Excel** (or whichever
+  app it is). Choose it once and Buddy works in that app without asking from then on, except before it sends,
+  deletes, buys or pays something, which still asks every time. Other apps keep asking until you trust them too, and
+  password managers stay off limits. You can see and remove trusted apps in Settings › Agents.
 
 ## 0.7.0 (2026-11-25)
 

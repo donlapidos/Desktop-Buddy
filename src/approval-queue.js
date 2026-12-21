@@ -6,7 +6,9 @@
 /**
  * @template B
  * `detail`: the exact text typed or sent, shown in full. `id`: which card this is; an answer names the card it was for.
- * @typedef {{ id: number, summary: string, bounds: B | null, note?: string, detail?: string, resolve: (decision: string) => void }} Request
+ * `trust`: the app the card offers to trust from now on ("Always allow in Excel"), when it offers that; "trust" is an
+ * answer only such a card takes.
+ * @typedef {{ id: number, summary: string, bounds: B | null, note?: string, detail?: string, trust?: string, resolve: (decision: string) => void }} Request
  */
 
 /**
@@ -30,7 +32,8 @@ export function createApprovalQueue({ show: showCard, clear, trace, armMs = 0, n
     const at = waiting.indexOf(request);
     if (at < 0) return false;
     waiting.splice(at, 1);
-    request.resolve(decision);
+    // "Always allow in <app>" counts only on a card that offered it, and only for the app it named.
+    request.resolve(decision === "trust" && !request.trust ? "deny" : decision);
     if (at === 0) {
       if (waiting.length) show(waiting[0]);
       else clear();
@@ -42,13 +45,14 @@ export function createApprovalQueue({ show: showCard, clear, trace, armMs = 0, n
     /**
      * Waits for the user's OK. Resolves their decision ("allow", "always", "deny"), or "deny" if `signal` aborts first.
      * @param {string} summary @param {B | null} bounds @param {string} [note] @param {AbortSignal} [signal] @param {string} [detail]
+     * @param {string} [trust] the app this card may offer to trust from now on
      * @returns {Promise<string>}
      */
-    ask(summary, bounds, note, signal, detail) {
+    ask(summary, bounds, note, signal, detail, trust) {
       if (signal?.aborted) return Promise.resolve("deny");
       return new Promise((resolve) => {
         /** @type {Request<B>} */
-        const request = { id: ++cards, summary, bounds, note, detail, resolve };
+        const request = { id: ++cards, summary, bounds, note, detail, ...(trust && { trust }), resolve };
         waiting.push(request);
         signal?.addEventListener("abort", () => settle(request, "deny"), { once: true });
         if (waiting.length === 1) show(request);

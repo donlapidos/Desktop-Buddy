@@ -465,7 +465,7 @@ $("dictate-change").addEventListener("click", () => show("keys"));
 const ROPES = [
   ["ask", N("Nothing: ask every time"), N("Every click, keystroke and window move waits for your OK. The safest.")],
   ["safe", N("Make safe moves"), N("Scroll, expand and collapse, and move windows without asking. Anything that clicks, types or opens an app still asks.")],
-  ["trusted", N("Act freely in apps I trust"), N("In your trusted apps, agents act without asking. Everywhere else, safe moves only.")],
+  ["trusted", N("Act freely in apps I trust"), N("In your trusted apps, agents act without asking, except before sending, deleting, buying or paying. Everywhere else, safe moves only.")],
 ];
 const X = () => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");

@@ -1,7 +1,7 @@
 // The agent loop. Claude decides; agent-desktop observes and acts; the UI points and confirms.
 import Anthropic from "@anthropic-ai/sdk";
 import { askUser, requestApproval } from "./approvals.js";
-import { SAFE_KINDS, appKey, decide, isBlocked } from "./policy.js";
+import { SAFE_KINDS, appKey, decide, isBlocked, isRisky } from "./policy.js";
 import { collectScreenContext } from "./screen-context.js";
 import { asksForGuidance } from "./latency.js";
 import { annotationRequest, sameBox, validBox } from "./annotations.js";
@@ -766,7 +766,7 @@ const spokenNote = (lang) =>
  *   baseURL?: string,
  *   point: (bounds: import("./geometry.js").PhysicalRect, caption: string) => Promise<void>,
  *   pointGuess?: (bounds: import("./geometry.js").PhysicalRect, caption: string, window: any) => Promise<void>,
- *   confirm: (summary: string, bounds: import("./geometry.js").PhysicalRect | null, note?: string, signal?: AbortSignal, detail?: string) => Promise<string>, // detail: the exact text, in full
+ *   confirm: (summary: string, bounds: import("./geometry.js").PhysicalRect | null, note?: string, signal?: AbortSignal, detail?: string, trust?: string) => Promise<string>, // detail: the exact text, in full; trust: the app the card may offer to trust
  *   status: (text: string) => void,
  *   stream?: (update: { text: string, done: boolean }) => void,
  *   annotate?: (items: import("./annotations.js").Annotation[], context: { window: import("./desktop.js").DesktopWindow, caption: string, verify: () => Promise<boolean>, signal?: AbortSignal }) => Promise<boolean>,
@@ -1582,12 +1582,13 @@ export class Brain {
   }
 
   /**
-   * @param {{ ref?: string | null, note?: string, detail?: string }} [how]
+   * `trust`: the app the card may offer to trust from now on (operate decides when).
+   * @param {{ ref?: string | null, note?: string, detail?: string, trust?: string }} [how]
    * @returns {import("./approvals.js").Ask}
    */
-  asking({ ref = null, note = undefined, detail = undefined } = {}) {
+  asking({ ref = null, note = undefined, detail = undefined, trust = undefined } = {}) {
     // The answer's abort signal goes along: a stopped answer withdraws its request from the card.
-    return { confirm: (summary, bounds, note, detail) => this.ui.confirm(summary, bounds, note, this.abort?.signal, detail), bounds: ref ? this.bounds.get(ref) ?? null : null, note, detail, standing: this.standing, policy: agentPolicy ?? undefined, signal: this.abort?.signal };
+    return { confirm: (summary, bounds, note, detail) => this.ui.confirm(summary, bounds, note, this.abort?.signal, detail, trust), bounds: ref ? this.bounds.get(ref) ?? null : null, note, detail, standing: this.standing, policy: agentPolicy ?? undefined, signal: this.abort?.signal };
   }
 
   // Everything that operates the computer comes through here: the user's OK yields a slip, and only the slip runs
@@ -1600,7 +1601,12 @@ export class Brain {
   async operate(action, { ref = null, note, detail, status, done } = {}) {
     const signal = this.abort?.signal;
     if (signal?.aborted) return "The user stopped.";
+    // The model's own words for the step go along with Buddy's summary (which names the control): "Press Enter" alone
+    // doesn't say it sends the message, the model's "to send the message" does.
+    if (note && !action.note) action = { ...action, note };
     const verdict = agentPolicy ? decide(agentPolicy, action) : "ask";
+    // "Always allow in <app>" is offered for an app Buddy knows, never on a risky step: trust wouldn't cover it.
+    const trust = verdict === "ask" && action.app && action.kind !== "launch" && !isRisky(action) ? appName(action.app) : undefined;
     if (verdict === "block") {
       this.ui.trace?.({ kind: "policy-blocked", app: action.app, action: action.kind });
       return `Not allowed: the user has told Buddy never to act in ${action.app} (Settings › Agents). Tell them; don't try another way.`;
@@ -1608,7 +1614,7 @@ export class Brain {
     // A change in an app is undone in that app: the card says so, before Allow. Opening an app or moving its window
     // changes nothing to undo.
     const undo = action.kind === "launch" || SAFE_KINDS.has(action.kind) ? undefined : tr("Buddy can't undo this. If needed, undo it in {app}.", { app: appName(action.app) });
-    const slip = await requestApproval(action, this.asking({ ref, note: [note && (/[.!?…]$/.test(note.trim()) ? note.trim() : `${note.trim()}.`), undo].filter(Boolean).join(" ") || undefined, detail }));
+    const slip = await requestApproval(action, this.asking({ ref, note: [note && (/[.!?…]$/.test(note.trim()) ? note.trim() : `${note.trim()}.`), undo].filter(Boolean).join(" ") || undefined, detail, trust }));
     if (!slip) return "The user declined.";
     if (verdict === "allow") {
       this.ui.trace?.({ kind: "policy-allowed", app: action.app, action: action.kind });
