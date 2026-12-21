@@ -14,6 +14,7 @@ import { BLENDER_NOTE, BLENDER_OPEN, BLENDER_TOOLS, BLENDER_TOOL_NAMES, runBlend
 import { fingerprint } from "./activity.js";
 import { spotRect } from "./geometry.js";
 import { earlyInput } from "./early-tools.js";
+import { localTarget } from "./local-point.js";
 import { N, t as tr } from "./i18n.js";
 import path from "node:path";
 
@@ -1016,9 +1017,12 @@ export class Brain {
     this.log.push({ role: "user", text });
     const note = `${showOff ? SHOW_OFF : ""}${spoken ? spokenNote(lang) : ""}`;
     this.clearContextImages({ readings: true });
+    // Whether this question's own read of the window worked: only then may it be answered from that read.
+    let read = false;
     return this.run(target, text + note, async (signal) => {
       const contextStart = Date.now();
       const { reading, image } = await this.initialContext(target, signal, text);
+      read = !!reading;
       this.timing?.add("contextMs", Date.now() - contextStart);
       const window = reading ? `\n\nTheir window when they asked (already looked; its refs work, so skip your first look):\n${reading}` : "";
       const size = image && this.shot ? ` ${pictureSize(this.shot.seen)}` : "";
@@ -1027,7 +1031,26 @@ export class Brain {
       if (reading || image) this.contextReadings.set(content, `${describeTarget(target)}\n\n[Earlier automatic window observation omitted; use current observations and refs.]\n\n${text}${note}`);
       if (image) this.contextImages.add(image);
       return image ? [image, { type: "text", text: content }] : content;
-    }, { timing });
+    }, { timing, local: showOff ? null : () => (read ? this.pointLocally(text, target) : null) });
+  }
+
+  /**
+   * "Where is Sort?" with exactly one control called that in the window this question just read: Buddy points at it
+   * itself, with no model call (local-point.js). Resolves the reply, or null to ask the model as usual. Points only.
+   * @param {string} text @param {any} target
+   */
+  async pointLocally(text, target) {
+    const last = this.lastRead;
+    if (!last?.res?.ok || last.id !== String(target?.id) || Date.now() - last.at > PREVIEW_FRESH_MS) return null;
+    const node = localTarget(text, last.res.data?.tree);
+    if (!node || !this.bounds.has(node.ref_id)) return null;
+    const name = String(node.name).trim().slice(0, 60);
+    this.toolStart = Date.now();
+    const result = await this.runTool("point_at", { ref: node.ref_id, caption: name });
+    this.ui.trace?.({ kind: "local-point", ok: result.startsWith("Pointed"), ms: Date.now() - this.toolStart });
+    // The control moved away or vanished since the read: the model looks again.
+    if (!result.startsWith("Pointed")) return null;
+    return tr("Here’s “{name}”.", { name });
   }
 
   // The user highlighted things on screen with the marker and asked about them.
@@ -1073,8 +1096,13 @@ export class Brain {
     ], null, { explainer: true });
   }
 
-  /** `timing`: the question's ask-to-pointer clock, if it has one. */
-  async run(target, content, prepare = null, { explainer = false, timing = null } = {}) {
+  /**
+   * `timing`: the question's ask-to-pointer clock, if it has one. `local`: a way to answer without the model, tried
+   * once the content is ready; it resolves the reply, or null to ask the model.
+   * @param {any} target @param {any} content @param {((signal: AbortSignal) => Promise<any>) | null} [prepare]
+   * @param {{ explainer?: boolean, timing?: any, local?: (() => Promise<string | null> | null) | null }} [o]
+   */
+  async run(target, content, prepare = null, { explainer = false, timing = null, local = null } = {}) {
     this.ui.clearAnnotations?.();
     this.timing = timing;
     this.standing = new Set();
@@ -1096,7 +1124,11 @@ export class Brain {
       if (this.earlier && !this.messages.length) content = withEarlier(this.earlier, content);
       this.earlier = null;
       this.messages.push({ role: "user", content });
-      const reply = await this.loop();
+      const quick = local ? await local() : null;
+      if (this.abort.signal.aborted) return "Okay, stopped.";
+      // Answered on the PC: the conversation keeps the question and the reply, so a follow-up has them.
+      if (quick) this.messages.push({ role: "assistant", content: [{ type: "text", text: quick }] });
+      const reply = quick ?? (await this.loop());
       this.log.push({ role: "buddy", text: reply });
       // What this answer made is shown when it's done: the user shouldn't have to go looking for it.
       const made = [...new Set(this.made)];

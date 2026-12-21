@@ -1,5 +1,12 @@
 # Desktop Buddy changelog
 
+## Unreleased
+
+* **"Where is Sort?" answered at once:** when you only ask where a control is ("where's the Sort button?", "point to
+  the Name Box") and exactly one control on screen has that name, Buddy points at it straight away, without waiting
+  for your AI. If no control or more than one has that name, or you ask for anything more, your AI answers as before.
+  This only points; it never clicks or types.
+
 ## 0.7.0 (2026-11-25)
 
 * **See Buddy in action before setting anything up:** the welcome's first choice opens Calculator and guides you to
