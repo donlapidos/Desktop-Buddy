@@ -9,6 +9,10 @@
 * **Doing a few things in a row is quicker:** when Buddy fills in a form or does several clicks in the same window, it
   can now plan them together instead of waiting on your AI between each one. You still approve every action on its
   own card, in order, and if you decline one, or one doesn't work, Buddy stops there.
+* **Spoken questions start sooner:** while Buddy waits to be sure you've finished talking, it already starts turning
+  what you said into text, so the answer doesn't wait for that afterwards. And when you just ask where something is
+  ("where's the Sort button?"), Buddy stops listening about half a second sooner. Holding the key to talk, and
+  dictation, work as before.
 
 ## 0.7.0 (2026-11-25)
 

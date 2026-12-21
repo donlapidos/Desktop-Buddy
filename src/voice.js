@@ -7,6 +7,7 @@ import path from "node:path";
 import { ASR, ASR_MULTI, TTS, isInstalled, removeLegacy } from "./models.js";
 import { createSound } from "./sound.js";
 import { pieces } from "./speakable.js";
+import { createDrafts } from "./voice-drafts.js";
 
 // The models hold ~520 MB while loaded. They load the moment the user starts talking (Moonshine is ready before
 // they finish their sentence, Supertonic before Claude answers) and unload after this long unused.
@@ -139,6 +140,12 @@ export function createVoice({ here, cacheDir, getVoice, getLanguage, onState, on
   ipcMain.on("voice-heard", (e, result) => {
     if (fromVoice(e)) endTake(Number(result?.take), result);
   });
+  // Drafts of a spoken question, made during its closing pause (voice-drafts.js); only listen()'s own take has them.
+  const drafts = createDrafts({ hear, send, trace });
+  let drafting = 0;
+  ipcMain.on("voice-draft", (e, d) => {
+    if (fromVoice(e) && d?.pcm && drafting && Number(d.take) === drafting && sound.current(drafting)) drafts.offer({ take: drafting, mark: Number(d.mark), pcm: d.pcm });
+  });
   let onSegment = null; // where the pieces of a continuous dictation go
   ipcMain.on("voice-segment", (e, result) => {
     if (fromVoice(e) && result?.pcm && sound.current(Number(result.take))) onSegment?.(result.pcm);
@@ -152,12 +159,13 @@ export function createVoice({ here, cacheDir, getVoice, getLanguage, onState, on
   // Transcribes 16 kHz audio in the listening language from Settings. Resolves { text, lang, heardMs } or { error };
   // `lang` is the language heard (a two-letter code), which is always "en" unless detection is on, and `heardMs` how
   // long the transcription took.
-  async function hear(pcm) {
+  // `draft`: a draft taken during the pause (voice-drafts.js), traced as one.
+  async function hear(pcm, draft = false) {
     const t0 = Date.now();
     try {
       const { text, lang } = await request("transcribe", { pcm, language: getLanguage() });
       const heardMs = Date.now() - t0;
-      trace({ kind: "voice-heard", ms: heardMs, seconds: +(pcm.length / 16000).toFixed(1), lang });
+      trace({ kind: "voice-heard", ms: heardMs, seconds: +(pcm.length / 16000).toFixed(1), lang, ...(draft && { draft: true }) });
       // Recognizers can fill silence with tags like "[BLANK_AUDIO]" or "(wind blowing)"; drop them.
       const clean = text.replace(/\[[^\]]*\]|\([^)]*\)/g, "").trim();
       return clean.replace(/[.\s]/g, "") ? { text: clean, lang: lang || "en", heardMs } : { error: "silence" };
@@ -176,14 +184,24 @@ export function createVoice({ here, cacheDir, getVoice, getLanguage, onState, on
     hush();
     warm();
     const take = sound.open("listening");
-    const result = await new Promise((resolve) => {
-      heard = resolve;
-      send({ cmd: "listen", take });
-    });
-    if (!result?.pcm) return { error: result?.error ?? "cancelled" };
+    drafts.reset();
+    drafting = take;
+    let result;
+    try {
+      result = await new Promise((resolve) => {
+        heard = resolve;
+        send({ cmd: "listen", take });
+      });
+    } finally {
+      drafting = 0;
+    }
+    if (!result?.pcm) {
+      drafts.reset();
+      return { error: result?.error ?? "cancelled" };
+    }
     const endedAt = Date.now();
     onState("transcribing");
-    return { ...(await hear(result.pcm)), endedAt };
+    return { ...(await drafts.words({ take, pcm: result.pcm, draft: Number(result.draft) || 0 })), endedAt };
   }
 
   /**

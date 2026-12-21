@@ -120,6 +120,7 @@ contextBridge.exposeInMainWorld("buddy", {
   voiceLevel: (level) => ipcRenderer.send("voice-level", level),
   voiceHeard: (result) => ipcRenderer.send("voice-heard", result),
   voiceSegment: (result) => ipcRenderer.send("voice-segment", result),
+  voiceDraft: (result) => ipcRenderer.send("voice-draft", result),
   voicePlayed: (id) => ipcRenderer.send("voice-played", id),
   // Meeting notes: the hidden meeting page
   onMeeting: on("meeting"),
