@@ -1,5 +1,5 @@
 // The window an explainer plate opens in (explainer.js renders it): beside where the user was looking, in a session of
-// its own. Model-written plates run with a strict CSP, sanitized SVG, and a session that refuses every network request.
+// its own. Pages run no script, under a strict CSP, in a session that refuses every network request.
 import { BrowserWindow, nativeTheme, screen, session, systemPreferences } from "electron";
 import fs from "node:fs";
 import path from "node:path";
@@ -34,13 +34,13 @@ const appLabel = (win) => win?.app_name?.replace(/\.exe$/i, "") || null;
  */
 export function openExplainer(explainer, { near, observed = null, dir, icon }) {
   fs.mkdirSync(dir, { recursive: true });
-  const plateNo = fs.readdirSync(dir).filter((f) => f.endsWith(".html")).length + 1;
+  const n = fs.readdirSync(dir).filter((f) => f.endsWith(".html")).length + 1;
   const date = new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   const reducedMotion = process.platform === "win32" && systemPreferences.getAnimationSettings().prefersReducedMotion;
-  const page = renderExplainer(explainer, { plateNo, observedIn: appLabel(observed), date, reducedMotion });
+  const page = renderExplainer(explainer, { n, observedIn: appLabel(observed), date, reducedMotion });
   const file = path.join(dir, `${Date.now()}.html`);
   fs.writeFileSync(file, page);
-  const title = explainer.common_name ?? "Explainer";
+  const title = explainer.title ?? explainer.common_name ?? "Explanation";
 
   const anchor = near;
   const { workArea } = screen.getDisplayNearestPoint(anchor);
@@ -56,11 +56,12 @@ export function openExplainer(explainer, { near, observed = null, dir, icon }) {
     title,
     show: false,
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: dark ? "#131815" : "#f2f4f0", symbolColor: dark ? "#aab5ad" : "#4c5650", height: 40 },
-    backgroundColor: dark ? "#131815" : "#f2f4f0",
+    titleBarOverlay: { color: dark ? "#111113" : "#ffffff", symbolColor: dark ? "#a6a6ac" : "#5f5f63", height: 40 },
+    backgroundColor: dark ? "#111113" : "#ffffff",
     icon,
-    // JavaScript is on only for the motion player: each plate's CSP admits that one script by hash, the model's
-    // SVG is sanitized, and the partition still refuses every network request.
+    // An explanation is text and styles only: its CSP (default-src 'none', no script-src) lets no script run, and the
+    // partition refuses every network request. JavaScript stays on in the window only so Buddy's own checks can read
+    // the page (webContents.executeJavaScript is not the page's script, and the CSP doesn't apply to it).
     webPreferences: { javascript: true, sandbox: true, contextIsolation: true, nodeIntegration: false, partition: EXPLAINER_PARTITION, spellcheck: false },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

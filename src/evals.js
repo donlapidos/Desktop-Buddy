@@ -381,7 +381,7 @@ notes.txt · 1 KB · 2026-11-10 17:40`;
         if (name !== "read_file") return "Done.";
         return this.case.files?.[String(input.path ?? "").split(/[\\/]/).pop() ?? ""] ?? "Groceries: eggs";
       case "show_explainer":
-        this.calls.push({ kind: "explainer", name: String(input.common_name ?? ""), input });
+        this.calls.push({ kind: "explainer", name: String(input.title ?? input.common_name ?? ""), input });
         return "Shown.";
       default:
         this.calls.push({ kind: "other", name, input });

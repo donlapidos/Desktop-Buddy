@@ -378,7 +378,7 @@ function renderClaudeRest() {
   renderClaudeApps();
 
   const n = S.data.explainers;
-  $("explainers-count").textContent = ` ${n === 1 ? t("1 plate, in your data folder.") : n ? t("{n} plates, in your data folder.", { n }) : t("None yet.")}`;
+  $("explainers-count").textContent = ` ${n === 1 ? t("1 explanation, in your data folder.") : n ? t("{n} explanations, in your data folder.", { n }) : t("None yet.")}`;
   const ex = $("explainers-actions");
   if (confirming === "explainers") {
     const yes = el("button", { className: "btn danger", textContent: t("Delete {n}", { n }) });

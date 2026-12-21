@@ -20,6 +20,12 @@
 * **One way in:** the bar at the top of your screen now just says **Ask Buddy** with its shortcut; click it to ask.
   The row of Ask, Talk, Mark and Task buttons is gone from it. Talking and marking are now beside the text box where
   you ask (the mic, and a new pen to circle something on screen), and new task windows are in the tray menu.
+* **Explanations look modern, whichever AI you use:** an explanation is now a clean page (a title, one plain
+  sentence, then a few parts picked for the subject) instead of a field-guide plate with a hand-drawn figure. Your
+  AI no longer draws pictures, which often came out crude; it chooses from ready-made parts and fills them in: a
+  formula split into labelled pieces, an example table with the row that matters picked out, numbered steps, a
+  process stage by stage, look-alikes side by side, shortcut keys, and a tip or warning. Light and dark both, and
+  explanations now take your AI about half as many instructions to write.
 
 ## 0.7.0 (2026-11-25)
 

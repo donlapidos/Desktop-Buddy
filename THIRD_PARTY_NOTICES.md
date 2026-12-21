@@ -29,8 +29,7 @@ the exact copy used is in the uiohook-napi 1.5.5 package (<https://github.com/Sn
 
 ## Fonts
 
-Alegreya Sans (Juan Pablo del Peral, Huerta Tipográfica), Patrick Hand (Patrick Wagesreiter) and Schibsted Grotesk
-(Bakken & Bæck), all under the SIL Open Font License 1.1. See `src/ui/fonts/LICENSES.txt`.
+Schibsted Grotesk (Bakken & Bæck), under the SIL Open Font License 1.1. See `src/ui/fonts/LICENSES.txt`.
 
 ## Speech models
 

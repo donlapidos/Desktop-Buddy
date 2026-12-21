@@ -46,14 +46,13 @@ VS Code and more).
     plus what's under each one, and can point back at a mark. **Ctrl+Z**, Backspace or a right-click undoes the last
     stroke; Esc cancels.
   - Shortcut: hover over anything and press **Ctrl+Alt+E** to explain it without entering mark mode.
-- **Explain plates:** an explanation opens as a **field-guide plate**: the subject drawn as a specimen
-  with hand-lettered labels and numbered Buddy-blue arrows, its field marks, where you'll meet it, how it behaves,
-  what it's easily confused with, and a field note tied to what's on your screen. The design system is recorded in
+- **Explanations:** an explanation opens in a window of its own beside what you asked about: a title, one plain
+  sentence, then a few parts your AI picks for the subject, such as a formula split into its labelled pieces, an
+  example table with the row that matters picked out, numbered steps, a process from stage to stage, two look-alikes
+  side by side, shortcut keys, and one tip or warning. Last, what it means on your screen. Buddy lays out every part
+  (your AI writes only the words), so it looks the same whichever AI you use. The design is recorded in
   [DESIGN.md](../DESIGN.md); preview it without the model via `BUDDY_EXPLAINER_TEST=scripts/samples/vlookup.json npm start`
-  (add `BUDDY_THEME=dark` for dark mode).
-  When an idea unfolds over time (a process, a flow, cause and effect), Claude can open the plate with a short
-  **motion sequence**: animated scenes with narration and a play/pause, scene-by-scene player. It decides per
-  explainer whether motion helps. Preview: `BUDDY_EXPLAINER_TEST=scripts/samples/vlookup-motion.json npm start`.
+  or `scripts/samples/pivot-table.json` (add `BUDDY_THEME=dark` for dark mode).
 - **Island:** a pill at the top center that stays on screen whenever Buddy is running, so it doubles as the "on"
   light. A dim dot means idle, a bright dot means active; **Ctrl+Alt+B** switches between them. It also shows
   what Buddy is doing (looking, drawing, waiting for your OK).
@@ -223,8 +222,8 @@ Open **Settings** from the tray, the sliders icon on the island, or the bubble. 
 - **Dictation:** when to stop (at a pause, or when you press the key again) and the listening language (English, or
   detect automatically).
 - **Agents** and **Routines:** see above.
-- **Look:** Buddy's accent colour (pointer, island, chat, task windows and marks) and light or dark explainer plates.
-  Explainer appearance changes only the plates (a sample under the buttons shows how they'll look); Buddy's own
+- **Look:** Buddy's accent colour (pointer, island, chat, task windows and marks) and light or dark explanations.
+  Explainer appearance changes only the explanations (a sample under the buttons shows how they'll look); Buddy's own
   windows stay dark.
   **Language** sets the words in Buddy's windows: the same as Windows (the default), English or Español. Every window,
   Settings and the approval cards follow it. Buddy answers in the language you ask in, whatever this says.
