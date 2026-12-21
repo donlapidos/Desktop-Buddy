@@ -3,7 +3,7 @@
 // own Brain, prompt and tools; only the desktop is stood in for: looking returns the case's window, pointing and
 // guiding are recorded, and actions are approved and recorded. A case passes when the model shows the right controls
 // in the right order (or does the right action), the way a person checking its answer would judge it.
-import { Brain, pictureSize, withoutBlanks } from "./brain.js";
+import { Brain, actSteps, pictureSize, withoutBlanks } from "./brain.js";
 import { PC_TOOL_NAMES } from "./pc-tools.js";
 import { BLENDER_TOOL_NAMES } from "./blender.js";
 import { ReplayDesktop } from "./eval-replay.js";
@@ -360,7 +360,7 @@ class EvalBrain extends Brain {
         }
         return "They did it: the next step's text appeared.";
       case "act":
-        this.calls.push({ kind: "act", name: input.ref ? named(input.ref) : String(input.keys ?? input.action), input });
+        for (const step of actSteps(input)) this.calls.push({ kind: "act", name: step.ref ? named(step.ref) : String(step.keys ?? step.action), input: step });
         return "Done.";
       case "list_folder":
         this.calls.push({ kind: "file", name, input });
@@ -391,7 +391,7 @@ notes.txt · 1 KB · 2026-11-10 17:40`;
 
   async replayTool(name, input) {
     const replay = this.replay;
-    if (name === "act") this.calls.push({ kind: "act", name: replay.nodes().get(input.ref)?.name ?? String(input.keys ?? input.ref ?? input.action), input });
+    if (name === "act") for (const step of actSteps(input)) this.calls.push({ kind: "act", name: replay.nodes().get(step.ref)?.name ?? String(step.keys ?? step.ref ?? step.action), input: step });
     if (name === "clear_annotations") return "Your drawings are cleared.";
     if (name === "wait_for_user") {
       const result = replay.progress(input.steps);

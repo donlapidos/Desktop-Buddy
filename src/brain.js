@@ -157,6 +157,8 @@ How you help:
   ask in one short sentence whether they're stuck; don't plough on.
 - Switch to DO mode when the user asks you to do it for them ("do it", "just do it", "can you fill this in").
   Then use act. The user approves each action in a confirmation card; if they decline, stop and ask what they want.
+  When several actions use controls from the same look (filling a form), send them as one act with steps rather than
+  one act per turn: they still each get a card, and the user doesn't wait on you between them.
 - After acting, look again to verify the effect before you claim it worked. Refs belong to one snapshot; when an
   action returns STALE_REF or AMBIGUOUS_TARGET, look again and use the fresh refs.
 - Prefer set_value over type for filling fields. Use press only for keyboard shortcuts.
@@ -263,6 +265,23 @@ Style: you are talking in a small speech bubble. Be warm and brief: one to three
 no long lists. Speak about the UI by its visible labels, never by ref ids.`;
 
 const str = (description) => ({ type: "string", description });
+
+const ACT_ACTIONS = ["click", "double_click", "right_click", "set_value", "type", "clear", "check", "uncheck",
+  "toggle", "expand", "collapse", "select", "scroll_to", "press"];
+// The most actions one act call may carry: each still has its own card, so this bounds how far a plan made from one
+// look can go before the model sees the window again.
+export const ACT_BATCH_MAX = 8;
+// A moment for the app to react to one action before the next one's card.
+const ACT_SETTLE_MS = 250;
+
+/**
+ * The actions one act call asks for, in order: the call itself, then its steps.
+ * @param {any} input @returns {any[]}
+ */
+export function actSteps(input) {
+  const { steps, ...first } = input ?? {};
+  return [first, ...(Array.isArray(steps) ? steps : [])];
+}
 // Some models fill every optional field, with "" or 0 for the ones they don't mean (GPT sends ref "" and mark 0 beside a
 // spot). In Buddy's screen tools those blanks read as left out, not as a ref "" that matches nothing.
 const BLANKABLE = ["ref", "to_ref", "mark", "app", "window_id", "root"];
@@ -437,19 +456,31 @@ export const TOOLS = [
     input_schema: {
       type: "object",
       properties: {
-        action: {
-          type: "string",
-          enum: [
-            "click", "double_click", "right_click", "set_value", "type", "clear", "check", "uncheck",
-            "toggle", "expand", "collapse", "select", "scroll_to", "press",
-          ],
-        },
+        action: { type: "string", enum: ACT_ACTIONS },
         ref: str("Target ref from the latest look. Required for every action except press."),
         text: str("Text for set_value, type and select."),
         keys: str("Key combo for press, like ctrl+s or enter."),
         app: str("For press: the app the keys are for (from list_windows). Defaults to the user's window."),
         window_id: str("For press: which of that app's windows (from list_windows)."),
         summary: str("Plain-language description the user sees in the approval card, like 'Click Save'."),
+        steps: {
+          type: "array",
+          maxItems: ACT_BATCH_MAX - 1,
+          description: `More actions to run after this one, in order, when you already know their refs from the same look (fill Name, fill Email, click Submit). Each is approved like this one. Buddy stops at the first that is declined or fails and tells you which ran. At most ${ACT_BATCH_MAX} actions in all. Leave out any whose control only appears after an earlier action: act, look, then go on.`,
+          items: {
+            type: "object",
+            properties: {
+              action: { type: "string", enum: ACT_ACTIONS },
+              ref: str("Target ref from the same look."),
+              text: str("Text for set_value, type and select."),
+              keys: str("Key combo for press."),
+              app: str("For press: the app the keys are for."),
+              window_id: str("For press: which of that app's windows."),
+              summary: str("What the approval card says, like 'Type the email address'."),
+            },
+            required: ["action", "summary"],
+          },
+        },
       },
       required: ["action", "summary"],
     },
@@ -551,7 +582,7 @@ Use the current window returned by a guide or wait. Resume at the first unfinish
 If a later control cannot yet be named, call point_at then wait_for_user in the SAME response. Give the wait newly appearing text for this and the next few steps. Continue from the furthest reached step. Never guess between ambiguous controls.
 For "where is X?" with no action to follow, use one point_at. Use annotate for relationships: highlights, circles, labels, arrows or drag paths anchored to current refs. Drawings only explain; they never operate the app. They clear when their context changes. A guide step can choose its annotation kind and destination.
 
-Switch to DO only when the user asks you to operate the app. Use act and the existing approvals; stop if declined. After acting, look again to verify. On STALE_REF or AMBIGUOUS_TARGET, read fresh refs. Prefer set_value for fields and press for shortcuts. Restore and focus a hidden or minimized window with window before working there.
+Switch to DO only when the user asks you to operate the app. Use act and the existing approvals; stop if declined. Actions on controls from the same look go in one act with steps. After acting, look again to verify. On STALE_REF or AMBIGUOUS_TARGET, read fresh refs. Prefer set_value for fields and press for shortcuts. Restore and focus a hidden or minimized window with window before working there.
 Never type passwords, payment details or secrets. Never send, buy, delete or submit without a clear user request.
 
 For page, article, email, PDF or document contents, use read_page rather than look. It reads beyond the visible area; "this" or "here" usually means the on-screen markers. Quote sparingly. For a new Word document, use create_document to save and open a proper .docx with their actual content; never type it keystroke by keystroke or write into an existing open document.
@@ -1587,6 +1618,7 @@ export class Brain {
       if (signal?.aborted) return "The user stopped.";
       this.ui.status(status ?? action.summary);
       const res = await this.performSlip(slip);
+      this.acted = !!res.ok;
       // Only what actually ran is listed in Activity.
       if (res.ok && done) this.ui.record?.({ kind: "acted", summary: done, from: this.ui.source ?? "Buddy" });
       return trimEnvelope(res);
@@ -2052,7 +2084,41 @@ ${text}` };
     return { done: false, text: "Stopped." };
   }
 
+  /**
+   * One act call: its action, then any steps after it, in order. Each goes through actOne, so each has its own
+   * approval card and Agents check. The run stops at the first that doesn't run (declined, blocked, stopped, failed)
+   * and the model hears which ran. A malformed list runs nothing.
+   * @param {any} input
+   */
   async act(input) {
+    const all = actSteps(input);
+    if (all.length === 1) return this.actOne(all[0]);
+    if (all.length > ACT_BATCH_MAX) return `act takes at most ${ACT_BATCH_MAX} actions at once (you sent ${all.length}). Nothing was done. Send the first ${ACT_BATCH_MAX}, then look and go on.`;
+    const bad = all.findIndex((s) => !s || typeof s !== "object" || Array.isArray(s.steps) || !ACT_ACTIONS.includes(s.action) || !String(s.summary ?? "").trim());
+    if (bad >= 0) return `Action ${bad + 1} needs an action from the list and a summary, and can't have steps of its own. Nothing was done.`;
+    /** @type {string[]} */
+    const lines = [];
+    for (let i = 0; i < all.length; i++) {
+      if (this.abort?.signal.aborted) {
+        lines.push(`${i + 1}. ${all[i].summary}: not run, the user stopped.`);
+        break;
+      }
+      if (i > 0) await new Promise((r) => setTimeout(r, ACT_SETTLE_MS));
+      this.acted = null;
+      const result = await this.actOne(withoutBlanks(all[i]));
+      lines.push(`${i + 1}. ${all[i].summary}: ${result}`);
+      if (this.acted !== true) {
+        const left = all.length - i - 1;
+        if (left) lines.push(`Stopped here; the ${left === 1 ? "last action was" : `last ${left} actions were`} not run.`);
+        break;
+      }
+    }
+    this.ui.trace?.({ kind: "act-batch", asked: all.length, ran: lines.filter((l) => /^\d/.test(l)).length });
+    return `${lines.join("\n")}\nLook again to check the result before you say it worked.`;
+  }
+
+  /** One action, after its approval card. Sets `acted` to whether it ran and succeeded. @param {any} input */
+  async actOne(input) {
     // Do mode works on controls the user can see named on the approval card, never on a guessed place on a picture.
     if (input.spot != null) return "act works only on a control's ref from a look, never on a spot. If what they want has no ref, point at the spot and let them click it themselves.";
     const how = { note: input.summary, status: input.summary };

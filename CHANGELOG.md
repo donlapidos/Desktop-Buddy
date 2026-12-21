@@ -6,6 +6,9 @@
   the Name Box") and exactly one control on screen has that name, Buddy points at it straight away, without waiting
   for your AI. If no control or more than one has that name, or you ask for anything more, your AI answers as before.
   This only points; it never clicks or types.
+* **Doing a few things in a row is quicker:** when Buddy fills in a form or does several clicks in the same window, it
+  can now plan them together instead of waiting on your AI between each one. You still approve every action on its
+  own card, in order, and if you decline one, or one doesn't work, Buddy stops there.
 
 ## 0.7.0 (2026-11-25)
 
