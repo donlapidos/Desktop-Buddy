@@ -4,10 +4,11 @@
 // The microphone is open only between "listen" and the end of what the user says, never while Buddy speaks.
 const RATE = 16000; // the speech recognizer's rate
 const FRAME_MS = 50;
-const END_SILENCE_MS = 1000; // a pause this long after speech ends the request
+const END_SILENCE_MS = 700; // a pause this long after speech ends the request
 const NO_SPEECH_MS = 7000;
 const MAX_MS = 30000;
 const PRE_ROLL_MS = 300;
+const FLOOR_FRAMES = 40; // two seconds of frames: the window the room noise is read from
 // Dictation that keeps going: each pause sends what was said so far to be typed, and the mic stays open until the
 // key is pressed again, a minute passes with nothing said, or ten minutes in all. A run of speech with no pause is
 // cut at 25 s so no piece is too long to transcribe well.
@@ -46,7 +47,7 @@ function downsample(chunks, from) {
 // can't count for the next one.
 async function listen({ continuous = false, held = false, take: n = 0 } = {}) {
   if (take) return;
-  const t = { n, chunks: [], frame: [], frameLen: 0, speech: false, lastVoice: 0, started: performance.now(), opened: performance.now(), segmentStart: 0, segments: 0, continuous, held, floor: null, loud: 0,
+  const t = { n, chunks: [], frame: [], frameLen: 0, speech: false, lastVoice: 0, started: performance.now(), opened: performance.now(), segmentStart: 0, segments: 0, continuous, held, floor: 0, recent: [], loud: 0,
     drafts: 0, draftVoice: -1 };
   take = t;
   try {
@@ -81,12 +82,16 @@ async function listen({ continuous = false, held = false, take: n = 0 } = {}) {
   };
 }
 
-// Energy-based end-of-speech: learn the room's noise in the first frames, call anything well above it speech,
-// and stop after a second of quiet once speech has started.
+// Energy-based end-of-speech: the room's noise is the quietest moment of the last two seconds, anything well above
+// it is speech, and a short quiet after speech ends the request. Speech always dips between words, so the floor
+// stays low while someone talks; noise that rises (a fan, the mic's own gain climbing) becomes the floor within two
+// seconds instead of passing for speech until the 30-second limit.
 function onFrame(t, rms) {
   t.frame = [];
   const now = performance.now();
-  t.floor = t.floor == null ? rms : rms < t.floor * 2 ? t.floor * 0.95 + rms * 0.05 : t.floor;
+  t.recent.push(rms);
+  if (t.recent.length > FLOOR_FRAMES) t.recent.shift();
+  t.floor = Math.min(...t.recent);
   const threshold = Math.max(0.012, t.floor * 3);
   window.buddy.voiceLevel(Math.min(1, rms / 0.12));
   if (rms > threshold) {

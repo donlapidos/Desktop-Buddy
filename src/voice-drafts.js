@@ -1,7 +1,7 @@
 // Drafts of a spoken question, transcribed while Buddy waits out the pause at its end (the voice page sends one after
 // 300 ms of quiet). If nothing more is said, the question's words are the draft's, with no second transcription. And
-// when the draft is a whole "where is X?" (local-point.js), Buddy ends the pause there instead of waiting the full
-// second: that question is answered on the PC, so the second is most of its wait. A draft that more speech made out of
+// when the draft is a whole "where is X?" (local-point.js), Buddy ends the pause there instead of waiting out the
+// pause: that question is answered on the PC, so the pause is most of its wait. A draft that more speech made out of
 // date is never used: the voice page says so (no `draft` on the finished take), and only the latest draft counts.
 
 import { pointRequest } from "./local-point.js";

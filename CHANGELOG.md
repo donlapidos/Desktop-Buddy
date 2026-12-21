@@ -13,6 +13,10 @@
   what you said into text, so the answer doesn't wait for that afterwards. And when you just ask where something is
   ("where's the Sort button?"), Buddy stops listening about half a second sooner. Holding the key to talk, and
   dictation, work as before.
+* **Buddy stops listening sooner:** a spoken question now ends after a shorter pause (0.7 seconds instead of a
+  full second). And Buddy now keeps learning how noisy your room is while it listens, so a fan or the
+  microphone turning itself up no longer keeps it listening long after you have finished (it could wait up to 30
+  seconds). For no wait at all, hold the key while you talk: Buddy starts the moment you let go.
 * **Stop approving every step in apps you trust:** the approval card now offers **Always allow in Excel** (or whichever
   app it is). Choose it once and Buddy works in that app without asking from then on, except before it sends,
   deletes, buys or pays something, which still asks every time. Other apps keep asking until you trust them too, and
@@ -20,6 +24,12 @@
 * **One way in:** the bar at the top of your screen now just says **Ask Buddy** with its shortcut; click it to ask.
   The row of Ask, Talk, Mark and Task buttons is gone from it. Talking and marking are now beside the text box where
   you ask (the mic, and a new pen to circle something on screen), and new task windows are in the tray menu.
+* **Explanations look modern, whichever AI you use:** an explanation is now a clean page (a title, one plain
+  sentence, then a few parts picked for the subject) instead of a field-guide plate with a hand-drawn figure. Your
+  AI no longer draws pictures, which often came out crude; it chooses from ready-made parts and fills them in: a
+  formula split into labelled pieces, an example table with the row that matters picked out, numbered steps, a
+  process stage by stage, look-alikes side by side, shortcut keys, and a tip or warning. Light and dark both, and
+  explanations now take your AI about half as many instructions to write.
 
 ## 0.7.0 (2026-11-25)
 

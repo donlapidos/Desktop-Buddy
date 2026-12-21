@@ -1,0 +1,45 @@
+{
+  "title": "PivotTable",
+  "subtitle": "Excel feature · summarizing data",
+  "summary": "Turns a long list of rows into a short summary you can rearrange by dragging fields.",
+  "blocks": [
+    {
+      "type": "flow",
+      "title": "How it works",
+      "items": [
+        { "label": "Your rows", "detail": "One line per sale, order or visit." },
+        { "label": "Group", "detail": "Rows with the same Region are gathered." },
+        { "label": "Summarize", "detail": "Their Sales are added up." },
+        { "label": "Summary", "detail": "One line per Region." }
+      ]
+    },
+    {
+      "type": "steps",
+      "title": "Make one",
+      "items": [
+        { "label": "Click any cell in your data", "detail": "Excel finds the whole table for you." },
+        { "label": "Insert › PivotTable", "detail": "Choose New Worksheet and press OK." },
+        { "label": "Drag Region to Rows", "detail": "Each region becomes one row." },
+        { "label": "Drag Sales to Values", "detail": "Excel shows Sum of Sales for each region." }
+      ]
+    },
+    {
+      "type": "terms",
+      "items": [
+        { "label": "Rows", "detail": "The field whose values become the summary's rows." },
+        { "label": "Values", "detail": "The numbers to add up, count or average." },
+        { "label": "Filters", "detail": "Limit the whole summary, for example to one year." }
+      ]
+    },
+    {
+      "type": "keys",
+      "items": [{ "keys": "Alt+N+V", "label": "Insert a PivotTable" }, { "keys": "Alt+F5", "label": "Refresh after the data changes" }]
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "It doesn't update by itself",
+      "text": "After you change the source rows, refresh the PivotTable or it keeps showing the old totals."
+    }
+  ]
+}

@@ -136,18 +136,18 @@
   .preview { margin-top: 16px; height: 88px; border-radius: 12px; background: #e9ebee; position: relative; overflow: hidden; }
   .preview .ring { position: absolute; left: 26px; top: 26px; width: 96px; height: 32px; border-radius: 7px; border: 2px solid var(--buddy); box-shadow: 0 0 0 4px color-mix(in srgb, var(--buddy) 30%, transparent); background: #fff; font: 600 12.5px "Segoe UI", sans-serif; color: #1f2329; display: grid; place-items: center; }
   .preview svg { position: absolute; left: 112px; top: 42px; width: 22px; height: 22px; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--buddy) 35%, transparent)) drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
-  /* A sample explainer plate, in the colours of explainer.css. Settings itself has no light look, so this media query
+  /* A sample explanation, in the colours of explainer.css. Settings itself has no light look, so this media query
      answers to the Explainer appearance setting alone (main.js sets nativeTheme.themeSource from it). */
-  .plate-sample { margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: #f2f4f0; color: #1a201c; border: 1px solid #cfd5cd; display: flex; gap: 14px; align-items: center; }
-  .plate-sample .art { flex: none; width: 54px; height: 40px; border-radius: 8px; background: #e6eae3; border: 1px solid #cfd5cd; position: relative; }
-  .plate-sample .art::after { content: "1"; position: absolute; right: -7px; top: -7px; width: 18px; height: 18px; border-radius: 50%; background: #1f5fd6; color: #fff; font: 700 11px "Segoe UI", sans-serif; display: grid; place-items: center; }
+  .plate-sample { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: #ffffff; color: #0d0d0d; border: 1px solid #e7e7e7; display: flex; gap: 14px; align-items: center; }
+  .plate-sample .art { flex: none; width: 54px; height: 40px; border-radius: 10px; background: #f7f7f8; border: 1px solid #e7e7e7; position: relative; }
+  .plate-sample .art::after { content: "1"; position: absolute; right: -7px; top: -7px; width: 18px; height: 18px; border-radius: 50%; background: #2f7aff; color: #fff; font: 700 11px "Segoe UI", sans-serif; display: grid; place-items: center; }
   .plate-sample b { display: block; font: 600 14px "Segoe UI", sans-serif; }
-  .plate-sample span { font-size: 12.5px; color: #4c5650; }
+  .plate-sample span { font-size: 12.5px; color: #5f5f63; }
   @media (prefers-color-scheme: dark) {
-    .plate-sample { background: #131815; color: #e5ebe6; border-color: #2c352f; }
-    .plate-sample .art { background: #1b221d; border-color: #2c352f; }
+    .plate-sample { background: #111113; color: #ededee; border-color: #2a2a2f; }
+    .plate-sample .art { background: #1a1a1d; border-color: #2a2a2f; }
     .plate-sample .art::after { background: #6ea2ff; color: #0b1a33; }
-    .plate-sample span { color: #aab5ad; }
+    .plate-sample span { color: #a6a6ac; }
   }
   .preview .cap { position: absolute; left: 140px; top: 52px; padding: 6px 10px; border-radius: 11px; background: var(--buddy); color: #fff; font-size: 12.5px; box-shadow: 0 6px 16px rgba(0,0,0,.2); }
 
@@ -437,7 +437,7 @@
       </div>
       <div class="group">
         <h3 data-t>Explainer appearance</h3>
-        <p class="help" data-t>How the illustrated explanations Buddy draws for you look. Buddy's own windows, like this one, stay dark.</p>
+        <p class="help" data-t>How the explanations Buddy opens for you look. Buddy's own windows, like this one, stay dark.</p>
         <div class="seg" id="appearance" role="group" aria-label="Explainer appearance" data-t-attrs="aria-label"></div>
         <div class="plate-sample" id="plate-sample" aria-hidden="true">
           <div class="art"></div>

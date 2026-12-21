@@ -25,9 +25,10 @@ chatbot answer cannot do that.
 ## Operating Context
 - Explainers open in a separate desktop window (~640x760 DIP) beside the pointed spot, over whatever app the user is
   in, in light or dark OS theme.
-- Content is written by Claude at request time as structured fields (name, taxonomy, summary, field marks, habitat,
-  behavior, look-alikes, field note) plus one SVG figure drawn with a fixed class vocabulary; the renderer
-  (src/explainer.js) owns every layout decision. The model must be able to fill it reliably for any subject.
+- Content is written by the user's AI at request time as a title, a summary and 2-5 blocks chosen from a fixed
+  library (anatomy, steps, flow, table, compare, terms, keys, callout, prose), after open-intelligent-ui's approach
+  to generated interfaces. The model writes words and values only; the renderer (src/explainer.js) owns every pixel,
+  so any model, local ones included, can fill it reliably for any subject.
 - Saved to %APPDATA%/desktop-buddy/explainers/ as standalone HTML.
 - Other Buddy surfaces: the island (status pill, top center), the speech bubble, the pointer overlay.
 

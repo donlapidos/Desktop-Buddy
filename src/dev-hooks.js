@@ -1623,15 +1623,15 @@ function settingsAuditTest(kit) {
       await show("look");
       const islandAccent = () => island.webContents.executeJavaScript(`getComputedStyle(document.documentElement).getPropertyValue("--buddy").trim()`);
       const { island, bubble } = kit;
-      // The sample under Explainer appearance, in the same colours as a real plate's paper (explainer.css).
+      // The sample under Explainer appearance, in the same colours as a real explanation's page (explainer.css).
       const samplePaper = () => page(`getComputedStyle(document.getElementById("plate-sample")).backgroundColor`);
       await step("accent: green", () => page(`[...document.querySelectorAll("#swatches button")].find((b) => b.textContent.includes("Green")).click()`),
         () => is("saved accent", saved().accent, "green"), async () => is("the island's colour", (await islandAccent()).toLowerCase(), "#16a34a"));
       await step("explainer appearance: light", () => click("appearance", "Light"),
         () => is("saved appearance", saved().appearance, "light"), () => is("the theme plates follow", nativeTheme.themeSource, "light"), async () => is("Light", await pressed("appearance", "Light"), "true"),
-        async () => is("the sample plate", await samplePaper(), "rgb(242, 244, 240)"));
+        async () => is("the sample plate", await samplePaper(), "rgb(255, 255, 255)"));
       await step("explainer appearance: dark", () => click("appearance", "Dark"), () => is("the theme plates follow", nativeTheme.themeSource, "dark"),
-        async () => is("the sample plate", await samplePaper(), "rgb(19, 24, 21)"));
+        async () => is("the sample plate", await samplePaper(), "rgb(17, 17, 19)"));
       // The Look page in Dark, for a person to look over (the variable is the e2e run's folder).
       await page(`document.getElementById("plate-sample").scrollIntoView({ block: "end" })`);
       await wait(200);

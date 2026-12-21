@@ -1,86 +1,113 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renderExplainer, sanitizeSvg } from "../src/explainer.js";
+import { BLOCK_TYPES, renderExplainer } from "../src/explainer.js";
+import { Brain } from "../src/brain.js";
 
-test("model SVG can draw but not run, load or navigate", () => {
-  const cases = [
-    ['<svg><script>alert(1)</script><rect/></svg>', /script|alert/i],
-    ['<svg><rect onload="alert(1)" onclick=steal() /></svg>', /onload|onclick|steal/i],
-    ['<svg><foreignObject><iframe src="https://x"></iframe></foreignObject></svg>', /foreignObject|iframe|https/i],
-    ['<svg><image href="https://tracker.example/p.png"/></svg>', /image|tracker/i],
-    ['<svg><use href="https://evil.example/s.svg#a"/></svg>', /evil/],
-    ['<svg><a href="javascript:alert(1)"><text>hi</text></a></svg>', /javascript|<a\b/i],
-    ['<svg><set attributeName="href" to="javascript:alert(1)"/></svg>', /javascript/],
-    ['<svg><style>@import url(https://x)</style></svg>', /@import|<style/i],
-  ];
-  for (const [input, forbidden] of cases) assert.doesNotMatch(sanitizeSvg(input), forbidden, input);
+// An explanation is built from a fixed set of blocks the model fills with words and values (after open-intelligent-ui):
+// Buddy draws every block, and nothing the model writes is markup.
+
+const render = (x) => renderExplainer(x, { n: 3, observedIn: "EXCEL", date: "21 Dec 2026" });
+const page = (blocks, extra = {}) => render({ title: "VLOOKUP", subtitle: "Excel function", summary: "Finds a value.", blocks, ...extra });
+const EVIL = '<img src=x onerror="alert(1)"><script>x()</script>';
+
+test("every word the model writes is escaped, in every block and field", () => {
+  const html = page(
+    [
+      { type: "anatomy", title: EVIL, text: `=F(${EVIL})`, parts: [{ text: EVIL, label: EVIL, detail: EVIL }] },
+      { type: "steps", items: [{ label: EVIL, detail: EVIL }] },
+      { type: "flow", items: [{ label: EVIL, detail: EVIL }, { label: "b" }] },
+      { type: "table", columns: [EVIL], rows: [[EVIL]], highlight_row: 1, highlight_note: EVIL },
+      { type: "compare", items: [{ label: EVIL, tag: EVIL, detail: EVIL, points: [EVIL] }, { label: "b" }] },
+      { type: "terms", items: [{ label: EVIL, detail: EVIL }] },
+      { type: "keys", items: [{ keys: `Ctrl+${EVIL}`, label: EVIL }] },
+      { type: "callout", tone: EVIL, title: EVIL, text: EVIL },
+      { type: "prose", text: EVIL },
+    ],
+    { title: EVIL, subtitle: EVIL, summary: EVIL, on_screen: EVIL },
+  );
+  assert.doesNotMatch(html, /<img|onerror="|<script>x\(\)/);
+  assert.match(html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/);
+  // In an expression, the text before, between and after its parts as well as the parts themselves.
+  const expr = page([{ type: "anatomy", text: `${EVIL}=F(A1)${EVIL}`, parts: [{ text: "A1", label: "Cell" }] }]);
+  assert.doesNotMatch(expr, /<img|<script>x\(\)/);
 });
 
-test("references inside the plate and plain drawing survive", () => {
-  const svg = '<svg viewBox="0 0 600 340"><path class="outline" d="M0 0 L10 10"/><use href="#m1" x="1" y="2" width="44" height="22"/></svg>';
-  const out = sanitizeSvg(svg);
-  assert.match(out, /href="#m1"/);
-  assert.match(out, /<path class="outline"/);
+test("a page runs no script and loads nothing", () => {
+  const html = page([{ type: "prose", text: "Hello." }]);
+  assert.match(html, /Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:"/);
+  assert.doesNotMatch(html, /script-src|<script\b/i);
+  assert.doesNotMatch(html, /https?:\/\//);
 });
 
-test("anything that isn't an svg is dropped", () => {
-  assert.equal(sanitizeSvg("<div>hi</div>"), "");
-  assert.equal(sanitizeSvg(undefined), "");
+test("each block type draws its part of the page, and an unknown one is left out", () => {
+  const sample = {
+    anatomy: [{ type: "anatomy", text: "=SUM(A1:A3)", parts: [{ text: "A1:A3", label: "Cells" }] }, /class="expr"/],
+    steps: [{ type: "steps", items: [{ label: "Click" }] }, /class="steps"/],
+    flow: [{ type: "flow", items: [{ label: "In" }, { label: "Out" }] }, /class="flow across"/],
+    table: [{ type: "table", columns: ["A"], rows: [["1"]] }, /<table>/],
+    compare: [{ type: "compare", items: [{ label: "A" }, { label: "B" }] }, /class="compare c2"/],
+    terms: [{ type: "terms", items: [{ label: "Row", detail: "A line." }] }, /class="terms"/],
+    keys: [{ type: "keys", items: [{ keys: "Ctrl+S", label: "Save" }] }, /<kbd>Ctrl<\/kbd><span class="plus">\+<\/span><kbd>S<\/kbd>/],
+    callout: [{ type: "callout", tone: "warning", text: "Careful." }, /class="callout warning"/],
+    prose: [{ type: "prose", text: "Words." }, /class="prose"/],
+  };
+  assert.deepEqual(Object.keys(sample).sort(), [...BLOCK_TYPES].sort(), "every type has a case");
+  for (const [type, [block, drawn]] of Object.entries(sample)) assert.match(page([block]), drawn, type);
+  assert.doesNotMatch(page([{ type: "svg", text: "UNKNOWN-BLOCK-TEXT" }]), /UNKNOWN-BLOCK-TEXT/, "an unknown block draws nothing");
 });
 
-const plate = (extra = {}) => ({
-  common_name: '<img src=x onerror="alert(1)">VLOOKUP',
-  taxonomy: "Lookup function & friends",
-  summary: "Finds a value <b>down</b> a column.",
-  figure: { svg: '<svg viewBox="0 0 600 340"><rect class="outline" width="10" height="10"/></svg>', caption: "</figcaption><script>x()</script>" },
-  field_marks: [{ label: "Lookup value", detail: "What to find." }],
-  field_note: "Seen in <Sheet1>.",
-  ...extra,
-});
-const render = (x) => renderExplainer(x, { plateNo: 3, observedIn: "EXCEL", date: "9 Nov 2026" });
-
-test("every text field the model writes is escaped", () => {
-  const html = render(plate());
-  assert.doesNotMatch(html, /<img|onerror="|<b>down|<script>x\(\)|<Sheet1>/);
-  assert.match(html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;VLOOKUP/);
+test("anatomy finds each part in order, numbers it, and still names a part that isn't in the expression", () => {
+  const html = page([{ type: "anatomy", text: "=VLOOKUP(A2, Prices!A:C, 3, FALSE)", parts: [
+    { text: "A2", label: "What to find" }, { text: "3", label: "Which column" }, { text: "TRUE", label: "Missing" },
+  ] }]);
+  assert.match(html, /=VLOOKUP\(<span class="part t-blue">A2<sup>1<\/sup><\/span>, Prices!A:C, <span class="part t-green">3<sup>2<\/sup><\/span>, FALSE\)/);
+  assert.match(html, /<span class="num t-amber">3<\/span><div><b>Missing<\/b>/);
 });
 
-test("a still plate runs no script at all", () => {
-  const html = render(plate());
-  assert.match(html, /Content-Security-Policy" content="default-src 'none'/);
-  assert.doesNotMatch(html, /script-src/);
-  assert.doesNotMatch(html, /<script\b/i);
+test("a table picks out the row asked for, and is cut to 8 rows and 6 columns", () => {
+  const rows = Array.from({ length: 12 }, (_, r) => Array.from({ length: 9 }, (_, c) => `r${r}c${c}`));
+  const html = page([{ type: "table", columns: ["a", "b", "c", "d", "e", "f", "g"], rows, highlight_row: 2, highlight_note: "This one." }]);
+  assert.equal(html.match(/<tr/g)?.length, 1 + 8);
+  assert.equal(html.match(/<th>/g)?.length, 6);
+  assert.match(html, /<tr class="picked"><td>r1c0<\/td>/);
+  assert.match(html, /class="table-note"><span class="dot"><\/span>This one\./);
 });
 
-test("a plate with motion admits exactly one script, by hash", () => {
-  const html = render(plate({ motion: { scenes: [{ svg: '<svg viewBox="0 0 600 340"><circle r="4"/></svg>', narration: "Watch it move.", seconds: 4 }] } }));
-  assert.match(html, /script-src 'sha256-[A-Za-z0-9+/=]+'/);
-  assert.equal(html.match(/<script\b/gi)?.length, 1);
+test("compare needs two things; flow stacks from five stages", () => {
+  assert.doesNotMatch(page([{ type: "compare", items: [{ label: "Only" }] }]), /class="compare/);
+  const five = page([{ type: "flow", items: ["a", "b", "c", "d", "e"].map((label) => ({ label })) }]);
+  assert.match(five, /class="flow down"/);
+  assert.equal(five.match(/↓/g)?.length, 4);
 });
 
-test("pieces left by one removal can't join into a script, a handler or a link", async () => {
-  const { sanitizeSvg } = await import("../src/explainer.js");
-  // Removing the inner tag leaves "<script>": only another pass catches it.
-  const script = sanitizeSvg('<svg><scr<script>ipt>alert(1)<circle r="3"/></svg>');
-  assert.doesNotMatch(script, /<script\b/i);
-  const handler = sanitizeSvg('<svg><circle o<script>nclick="alert(1)" r="3"/></svg>');
-  assert.doesNotMatch(handler, /\son\w+\s*=/i, "no handler joined back together");
-  assert.match(handler, /<circle/, "the drawing itself stays");
-  const link = sanitizeSvg('<svg><a hr<a></a>ef="https://evil.example">x</a><rect width="4" height="4"/></svg>');
-  assert.doesNotMatch(link, /<a\b/i);
-  assert.doesNotMatch(link, /href\s*=/i);
-  assert.match(link, /<rect/);
+test("an explanation in the older field-guide shape still opens, as words, without its drawings", () => {
+  const html = render({
+    common_name: "VLOOKUP", taxonomy: "Lookup function", summary: "Finds a value.",
+    figure: { svg: "<svg><circle r='3'/></svg>" },
+    field_marks: [{ label: "Lookup value", detail: "What to find." }],
+    behavior: ["Search the first column", "Return the column asked for"],
+    similar: [{ name: "XLOOKUP", tell_apart: "Searches any column.", svg: "<svg/>" }],
+    field_note: "Seen in Sheet1.",
+  });
+  assert.match(html, /<h1>VLOOKUP<\/h1>/);
+  assert.match(html, /What to look for/);
+  assert.match(html, /<b>Search the first column<\/b>/);
+  assert.match(html, /XLOOKUP/);
+  assert.match(html, /Seen in Sheet1\./);
+  assert.doesNotMatch(html, /<svg[^>]*><circle|&lt;svg/);
 });
 
-test("cleaning leaves motion and links inside the drawing alone", async () => {
-  const { sanitizeSvg } = await import("../src/explainer.js");
-  const svg = '<svg viewBox="0 0 10 10"><defs><path id="p" d="M0 0 L5 5"/></defs><circle r="2"><animate attributeName="cx" from="0" to="8" dur="2s" repeatCount="indefinite"/></circle><use href="#p"/><animateMotion dur="3s"><mpath href="#p"/></animateMotion></svg>';
-  assert.equal(sanitizeSvg(svg), svg, "animate, animateMotion and #links are part of the drawing");
+test("animations are off when Windows has them off", () => {
+  assert.match(renderExplainer({ title: "A", blocks: [{ type: "prose", text: "B" }] }, { n: 1, date: "d", reducedMotion: true }), /<body class="still">/);
 });
 
-test("whatever the removals miss, a final check refuses the whole drawing", async () => {
-  const { sanitizeSvg } = await import("../src/explainer.js");
-  // The removals look for "<script"; this spacing slips past them, so only the final check stops it.
-  assert.equal(sanitizeSvg("<svg>< script>alert(1)</svg>"), "");
-  assert.equal(sanitizeSvg('<svg><circle r="2"/></svg>'), '<svg><circle r="2"/></svg>');
+test("show_explainer needs a title and a block it knows, and passes on only the blocks it knows", async () => {
+  /** @type {any[]} */
+  const shown = [];
+  const b = new Brain({ apiKey: "sk-test", status() {}, point: async () => {}, confirm: async () => "deny", explain: async (x) => void shown.push(x) });
+  assert.match(await b.runTool("show_explainer", { title: "A", blocks: [{ type: "svg" }] }), /needs a title and at least one block/);
+  assert.match(await b.runTool("show_explainer", { blocks: [{ type: "prose", text: "x" }] }), /needs a title/);
+  assert.equal(shown.length, 0);
+  assert.match(await b.runTool("show_explainer", { title: "A", summary: "B", blocks: [{ type: "prose", text: "x" }, { type: "html", text: "<b>" }] }), /open beside/);
+  assert.deepEqual(shown[0].blocks.map((x) => x.type), ["prose"]);
 });
