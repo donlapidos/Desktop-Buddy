@@ -293,8 +293,11 @@ const ARM_MS = 500;
 let confirmAt = 0;
 // The card on screen: its number goes back with the answer, and its detail is the exact text, every character.
 let cardId = 0;
-window.buddy.onConfirm(({ id, summary, note, detail }) => {
+window.buddy.onConfirm(({ id, summary, note, detail, trust }) => {
   cardId = id;
+  // Offered only for an app Buddy may be trusted in, and never for a step that sends, deletes, buys or pays.
+  $("trust").textContent = trust ? t("Always allow in {app}", { app: trust }) : "";
+  $("trust").hidden = !trust;
   $("what").textContent = summary;
   $("why").textContent = note && note.toLowerCase() !== summary.toLowerCase() ? note : "";
   $("exact").textContent = detail ?? "";
@@ -330,6 +333,8 @@ window.buddy.onVoiceText((text) => {
   $form().requestSubmit();
 });
 $("mic").addEventListener("click", () => window.buddy.talk());
+// Mark, from where the question is asked: circle or click something on screen, then ask about it.
+$("markit").addEventListener("click", () => window.buddy.mark());
 
 $form().addEventListener("submit", async (e) => {
   e.preventDefault();

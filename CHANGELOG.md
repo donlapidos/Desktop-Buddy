@@ -1,5 +1,26 @@
 # Desktop Buddy changelog
 
+## Unreleased
+
+* **"Where is Sort?" answered at once:** when you only ask where a control is ("where's the Sort button?", "point to
+  the Name Box") and exactly one control on screen has that name, Buddy points at it straight away, without waiting
+  for your AI. If no control or more than one has that name, or you ask for anything more, your AI answers as before.
+  This only points; it never clicks or types.
+* **Doing a few things in a row is quicker:** when Buddy fills in a form or does several clicks in the same window, it
+  can now plan them together instead of waiting on your AI between each one. You still approve every action on its
+  own card, in order, and if you decline one, or one doesn't work, Buddy stops there.
+* **Spoken questions start sooner:** while Buddy waits to be sure you've finished talking, it already starts turning
+  what you said into text, so the answer doesn't wait for that afterwards. And when you just ask where something is
+  ("where's the Sort button?"), Buddy stops listening about half a second sooner. Holding the key to talk, and
+  dictation, work as before.
+* **Stop approving every step in apps you trust:** the approval card now offers **Always allow in Excel** (or whichever
+  app it is). Choose it once and Buddy works in that app without asking from then on, except before it sends,
+  deletes, buys or pays something, which still asks every time. Other apps keep asking until you trust them too, and
+  password managers stay off limits. You can see and remove trusted apps in Settings › Agents.
+* **One way in:** the bar at the top of your screen now just says **Ask Buddy** with its shortcut; click it to ask.
+  The row of Ask, Talk, Mark and Task buttons is gone from it. Talking and marking are now beside the text box where
+  you ask (the mic, and a new pen to circle something on screen), and new task windows are in the tray menu.
+
 ## 0.7.0 (2026-11-25)
 
 * **See Buddy in action before setting anything up:** the welcome's first choice opens Calculator and guides you to

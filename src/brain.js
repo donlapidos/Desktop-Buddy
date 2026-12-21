@@ -1,7 +1,7 @@
 // The agent loop. Claude decides; agent-desktop observes and acts; the UI points and confirms.
 import Anthropic from "@anthropic-ai/sdk";
 import { askUser, requestApproval } from "./approvals.js";
-import { SAFE_KINDS, appKey, decide, isBlocked } from "./policy.js";
+import { SAFE_KINDS, appKey, decide, isBlocked, isRisky } from "./policy.js";
 import { collectScreenContext } from "./screen-context.js";
 import { asksForGuidance } from "./latency.js";
 import { annotationRequest, sameBox, validBox } from "./annotations.js";
@@ -14,6 +14,7 @@ import { BLENDER_NOTE, BLENDER_OPEN, BLENDER_TOOLS, BLENDER_TOOL_NAMES, runBlend
 import { fingerprint } from "./activity.js";
 import { spotRect } from "./geometry.js";
 import { earlyInput } from "./early-tools.js";
+import { localTarget } from "./local-point.js";
 import { N, t as tr } from "./i18n.js";
 import path from "node:path";
 
@@ -156,6 +157,8 @@ How you help:
   ask in one short sentence whether they're stuck; don't plough on.
 - Switch to DO mode when the user asks you to do it for them ("do it", "just do it", "can you fill this in").
   Then use act. The user approves each action in a confirmation card; if they decline, stop and ask what they want.
+  When several actions use controls from the same look (filling a form), send them as one act with steps rather than
+  one act per turn: they still each get a card, and the user doesn't wait on you between them.
 - After acting, look again to verify the effect before you claim it worked. Refs belong to one snapshot; when an
   action returns STALE_REF or AMBIGUOUS_TARGET, look again and use the fresh refs.
 - Prefer set_value over type for filling fields. Use press only for keyboard shortcuts.
@@ -262,6 +265,23 @@ Style: you are talking in a small speech bubble. Be warm and brief: one to three
 no long lists. Speak about the UI by its visible labels, never by ref ids.`;
 
 const str = (description) => ({ type: "string", description });
+
+const ACT_ACTIONS = ["click", "double_click", "right_click", "set_value", "type", "clear", "check", "uncheck",
+  "toggle", "expand", "collapse", "select", "scroll_to", "press"];
+// The most actions one act call may carry: each still has its own card, so this bounds how far a plan made from one
+// look can go before the model sees the window again.
+export const ACT_BATCH_MAX = 8;
+// A moment for the app to react to one action before the next one's card.
+const ACT_SETTLE_MS = 250;
+
+/**
+ * The actions one act call asks for, in order: the call itself, then its steps.
+ * @param {any} input @returns {any[]}
+ */
+export function actSteps(input) {
+  const { steps, ...first } = input ?? {};
+  return [first, ...(Array.isArray(steps) ? steps : [])];
+}
 // Some models fill every optional field, with "" or 0 for the ones they don't mean (GPT sends ref "" and mark 0 beside a
 // spot). In Buddy's screen tools those blanks read as left out, not as a ref "" that matches nothing.
 const BLANKABLE = ["ref", "to_ref", "mark", "app", "window_id", "root"];
@@ -436,19 +456,31 @@ export const TOOLS = [
     input_schema: {
       type: "object",
       properties: {
-        action: {
-          type: "string",
-          enum: [
-            "click", "double_click", "right_click", "set_value", "type", "clear", "check", "uncheck",
-            "toggle", "expand", "collapse", "select", "scroll_to", "press",
-          ],
-        },
+        action: { type: "string", enum: ACT_ACTIONS },
         ref: str("Target ref from the latest look. Required for every action except press."),
         text: str("Text for set_value, type and select."),
         keys: str("Key combo for press, like ctrl+s or enter."),
         app: str("For press: the app the keys are for (from list_windows). Defaults to the user's window."),
         window_id: str("For press: which of that app's windows (from list_windows)."),
         summary: str("Plain-language description the user sees in the approval card, like 'Click Save'."),
+        steps: {
+          type: "array",
+          maxItems: ACT_BATCH_MAX - 1,
+          description: `More actions to run after this one, in order, when you already know their refs from the same look (fill Name, fill Email, click Submit). Each is approved like this one. Buddy stops at the first that is declined or fails and tells you which ran. At most ${ACT_BATCH_MAX} actions in all. Leave out any whose control only appears after an earlier action: act, look, then go on.`,
+          items: {
+            type: "object",
+            properties: {
+              action: { type: "string", enum: ACT_ACTIONS },
+              ref: str("Target ref from the same look."),
+              text: str("Text for set_value, type and select."),
+              keys: str("Key combo for press."),
+              app: str("For press: the app the keys are for."),
+              window_id: str("For press: which of that app's windows."),
+              summary: str("What the approval card says, like 'Type the email address'."),
+            },
+            required: ["action", "summary"],
+          },
+        },
       },
       required: ["action", "summary"],
     },
@@ -550,7 +582,7 @@ Use the current window returned by a guide or wait. Resume at the first unfinish
 If a later control cannot yet be named, call point_at then wait_for_user in the SAME response. Give the wait newly appearing text for this and the next few steps. Continue from the furthest reached step. Never guess between ambiguous controls.
 For "where is X?" with no action to follow, use one point_at. Use annotate for relationships: highlights, circles, labels, arrows or drag paths anchored to current refs. Drawings only explain; they never operate the app. They clear when their context changes. A guide step can choose its annotation kind and destination.
 
-Switch to DO only when the user asks you to operate the app. Use act and the existing approvals; stop if declined. After acting, look again to verify. On STALE_REF or AMBIGUOUS_TARGET, read fresh refs. Prefer set_value for fields and press for shortcuts. Restore and focus a hidden or minimized window with window before working there.
+Switch to DO only when the user asks you to operate the app. Use act and the existing approvals; stop if declined. Actions on controls from the same look go in one act with steps. After acting, look again to verify. On STALE_REF or AMBIGUOUS_TARGET, read fresh refs. Prefer set_value for fields and press for shortcuts. Restore and focus a hidden or minimized window with window before working there.
 Never type passwords, payment details or secrets. Never send, buy, delete or submit without a clear user request.
 
 For page, article, email, PDF or document contents, use read_page rather than look. It reads beyond the visible area; "this" or "here" usually means the on-screen markers. Quote sparingly. For a new Word document, use create_document to save and open a proper .docx with their actual content; never type it keystroke by keystroke or write into an existing open document.
@@ -734,7 +766,7 @@ const spokenNote = (lang) =>
  *   baseURL?: string,
  *   point: (bounds: import("./geometry.js").PhysicalRect, caption: string) => Promise<void>,
  *   pointGuess?: (bounds: import("./geometry.js").PhysicalRect, caption: string, window: any) => Promise<void>,
- *   confirm: (summary: string, bounds: import("./geometry.js").PhysicalRect | null, note?: string, signal?: AbortSignal, detail?: string) => Promise<string>, // detail: the exact text, in full
+ *   confirm: (summary: string, bounds: import("./geometry.js").PhysicalRect | null, note?: string, signal?: AbortSignal, detail?: string, trust?: string) => Promise<string>, // detail: the exact text, in full; trust: the app the card may offer to trust
  *   status: (text: string) => void,
  *   stream?: (update: { text: string, done: boolean }) => void,
  *   annotate?: (items: import("./annotations.js").Annotation[], context: { window: import("./desktop.js").DesktopWindow, caption: string, verify: () => Promise<boolean>, signal?: AbortSignal }) => Promise<boolean>,
@@ -1016,9 +1048,12 @@ export class Brain {
     this.log.push({ role: "user", text });
     const note = `${showOff ? SHOW_OFF : ""}${spoken ? spokenNote(lang) : ""}`;
     this.clearContextImages({ readings: true });
+    // Whether this question's own read of the window worked: only then may it be answered from that read.
+    let read = false;
     return this.run(target, text + note, async (signal) => {
       const contextStart = Date.now();
       const { reading, image } = await this.initialContext(target, signal, text);
+      read = !!reading;
       this.timing?.add("contextMs", Date.now() - contextStart);
       const window = reading ? `\n\nTheir window when they asked (already looked; its refs work, so skip your first look):\n${reading}` : "";
       const size = image && this.shot ? ` ${pictureSize(this.shot.seen)}` : "";
@@ -1027,7 +1062,26 @@ export class Brain {
       if (reading || image) this.contextReadings.set(content, `${describeTarget(target)}\n\n[Earlier automatic window observation omitted; use current observations and refs.]\n\n${text}${note}`);
       if (image) this.contextImages.add(image);
       return image ? [image, { type: "text", text: content }] : content;
-    }, { timing });
+    }, { timing, local: showOff ? null : () => (read ? this.pointLocally(text, target) : null) });
+  }
+
+  /**
+   * "Where is Sort?" with exactly one control called that in the window this question just read: Buddy points at it
+   * itself, with no model call (local-point.js). Resolves the reply, or null to ask the model as usual. Points only.
+   * @param {string} text @param {any} target
+   */
+  async pointLocally(text, target) {
+    const last = this.lastRead;
+    if (!last?.res?.ok || last.id !== String(target?.id) || Date.now() - last.at > PREVIEW_FRESH_MS) return null;
+    const node = localTarget(text, last.res.data?.tree);
+    if (!node || !this.bounds.has(node.ref_id)) return null;
+    const name = String(node.name).trim().slice(0, 60);
+    this.toolStart = Date.now();
+    const result = await this.runTool("point_at", { ref: node.ref_id, caption: name });
+    this.ui.trace?.({ kind: "local-point", ok: result.startsWith("Pointed"), ms: Date.now() - this.toolStart });
+    // The control moved away or vanished since the read: the model looks again.
+    if (!result.startsWith("Pointed")) return null;
+    return tr("Here’s “{name}”.", { name });
   }
 
   // The user highlighted things on screen with the marker and asked about them.
@@ -1073,8 +1127,13 @@ export class Brain {
     ], null, { explainer: true });
   }
 
-  /** `timing`: the question's ask-to-pointer clock, if it has one. */
-  async run(target, content, prepare = null, { explainer = false, timing = null } = {}) {
+  /**
+   * `timing`: the question's ask-to-pointer clock, if it has one. `local`: a way to answer without the model, tried
+   * once the content is ready; it resolves the reply, or null to ask the model.
+   * @param {any} target @param {any} content @param {((signal: AbortSignal) => Promise<any>) | null} [prepare]
+   * @param {{ explainer?: boolean, timing?: any, local?: (() => Promise<string | null> | null) | null }} [o]
+   */
+  async run(target, content, prepare = null, { explainer = false, timing = null, local = null } = {}) {
     this.ui.clearAnnotations?.();
     this.timing = timing;
     this.standing = new Set();
@@ -1096,7 +1155,11 @@ export class Brain {
       if (this.earlier && !this.messages.length) content = withEarlier(this.earlier, content);
       this.earlier = null;
       this.messages.push({ role: "user", content });
-      const reply = await this.loop();
+      const quick = local ? await local() : null;
+      if (this.abort.signal.aborted) return "Okay, stopped.";
+      // Answered on the PC: the conversation keeps the question and the reply, so a follow-up has them.
+      if (quick) this.messages.push({ role: "assistant", content: [{ type: "text", text: quick }] });
+      const reply = quick ?? (await this.loop());
       this.log.push({ role: "buddy", text: reply });
       // What this answer made is shown when it's done: the user shouldn't have to go looking for it.
       const made = [...new Set(this.made)];
@@ -1519,12 +1582,13 @@ export class Brain {
   }
 
   /**
-   * @param {{ ref?: string | null, note?: string, detail?: string }} [how]
+   * `trust`: the app the card may offer to trust from now on (operate decides when).
+   * @param {{ ref?: string | null, note?: string, detail?: string, trust?: string }} [how]
    * @returns {import("./approvals.js").Ask}
    */
-  asking({ ref = null, note = undefined, detail = undefined } = {}) {
+  asking({ ref = null, note = undefined, detail = undefined, trust = undefined } = {}) {
     // The answer's abort signal goes along: a stopped answer withdraws its request from the card.
-    return { confirm: (summary, bounds, note, detail) => this.ui.confirm(summary, bounds, note, this.abort?.signal, detail), bounds: ref ? this.bounds.get(ref) ?? null : null, note, detail, standing: this.standing, policy: agentPolicy ?? undefined, signal: this.abort?.signal };
+    return { confirm: (summary, bounds, note, detail) => this.ui.confirm(summary, bounds, note, this.abort?.signal, detail, trust), bounds: ref ? this.bounds.get(ref) ?? null : null, note, detail, standing: this.standing, policy: agentPolicy ?? undefined, signal: this.abort?.signal };
   }
 
   // Everything that operates the computer comes through here: the user's OK yields a slip, and only the slip runs
@@ -1537,7 +1601,12 @@ export class Brain {
   async operate(action, { ref = null, note, detail, status, done } = {}) {
     const signal = this.abort?.signal;
     if (signal?.aborted) return "The user stopped.";
+    // The model's own words for the step go along with Buddy's summary (which names the control): "Press Enter" alone
+    // doesn't say it sends the message, the model's "to send the message" does.
+    if (note && !action.note) action = { ...action, note };
     const verdict = agentPolicy ? decide(agentPolicy, action) : "ask";
+    // "Always allow in <app>" is offered for an app Buddy knows, never on a risky step: trust wouldn't cover it.
+    const trust = verdict === "ask" && action.app && action.kind !== "launch" && !isRisky(action) ? appName(action.app) : undefined;
     if (verdict === "block") {
       this.ui.trace?.({ kind: "policy-blocked", app: action.app, action: action.kind });
       return `Not allowed: the user has told Buddy never to act in ${action.app} (Settings › Agents). Tell them; don't try another way.`;
@@ -1545,7 +1614,7 @@ export class Brain {
     // A change in an app is undone in that app: the card says so, before Allow. Opening an app or moving its window
     // changes nothing to undo.
     const undo = action.kind === "launch" || SAFE_KINDS.has(action.kind) ? undefined : tr("Buddy can't undo this. If needed, undo it in {app}.", { app: appName(action.app) });
-    const slip = await requestApproval(action, this.asking({ ref, note: [note && (/[.!?…]$/.test(note.trim()) ? note.trim() : `${note.trim()}.`), undo].filter(Boolean).join(" ") || undefined, detail }));
+    const slip = await requestApproval(action, this.asking({ ref, note: [note && (/[.!?…]$/.test(note.trim()) ? note.trim() : `${note.trim()}.`), undo].filter(Boolean).join(" ") || undefined, detail, trust }));
     if (!slip) return "The user declined.";
     if (verdict === "allow") {
       this.ui.trace?.({ kind: "policy-allowed", app: action.app, action: action.kind });
@@ -1555,6 +1624,7 @@ export class Brain {
       if (signal?.aborted) return "The user stopped.";
       this.ui.status(status ?? action.summary);
       const res = await this.performSlip(slip);
+      this.acted = !!res.ok;
       // Only what actually ran is listed in Activity.
       if (res.ok && done) this.ui.record?.({ kind: "acted", summary: done, from: this.ui.source ?? "Buddy" });
       return trimEnvelope(res);
@@ -2020,7 +2090,41 @@ ${text}` };
     return { done: false, text: "Stopped." };
   }
 
+  /**
+   * One act call: its action, then any steps after it, in order. Each goes through actOne, so each has its own
+   * approval card and Agents check. The run stops at the first that doesn't run (declined, blocked, stopped, failed)
+   * and the model hears which ran. A malformed list runs nothing.
+   * @param {any} input
+   */
   async act(input) {
+    const all = actSteps(input);
+    if (all.length === 1) return this.actOne(all[0]);
+    if (all.length > ACT_BATCH_MAX) return `act takes at most ${ACT_BATCH_MAX} actions at once (you sent ${all.length}). Nothing was done. Send the first ${ACT_BATCH_MAX}, then look and go on.`;
+    const bad = all.findIndex((s) => !s || typeof s !== "object" || Array.isArray(s.steps) || !ACT_ACTIONS.includes(s.action) || !String(s.summary ?? "").trim());
+    if (bad >= 0) return `Action ${bad + 1} needs an action from the list and a summary, and can't have steps of its own. Nothing was done.`;
+    /** @type {string[]} */
+    const lines = [];
+    for (let i = 0; i < all.length; i++) {
+      if (this.abort?.signal.aborted) {
+        lines.push(`${i + 1}. ${all[i].summary}: not run, the user stopped.`);
+        break;
+      }
+      if (i > 0) await new Promise((r) => setTimeout(r, ACT_SETTLE_MS));
+      this.acted = null;
+      const result = await this.actOne(withoutBlanks(all[i]));
+      lines.push(`${i + 1}. ${all[i].summary}: ${result}`);
+      if (this.acted !== true) {
+        const left = all.length - i - 1;
+        if (left) lines.push(`Stopped here; the ${left === 1 ? "last action was" : `last ${left} actions were`} not run.`);
+        break;
+      }
+    }
+    this.ui.trace?.({ kind: "act-batch", asked: all.length, ran: lines.filter((l) => /^\d/.test(l)).length });
+    return `${lines.join("\n")}\nLook again to check the result before you say it worked.`;
+  }
+
+  /** One action, after its approval card. Sets `acted` to whether it ran and succeeded. @param {any} input */
+  async actOne(input) {
     // Do mode works on controls the user can see named on the approval card, never on a guessed place on a picture.
     if (input.spot != null) return "act works only on a control's ref from a look, never on a spot. If what they want has no ref, point at the spot and let them click it themselves.";
     const how = { note: input.summary, status: input.summary };

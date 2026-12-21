@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld("buddy", {
   onTaskPeek: on("task-peek"),
   // Voice: the bubble's mic and the hidden voice page
   talk: () => ipcRenderer.send("talk"),
+  mark: () => ipcRenderer.send("mark"),
   onListening: on("listening"),
   onVoiceText: on("voice-text"),
   onVoiceLevel: on("voice-level"),
@@ -120,6 +121,7 @@ contextBridge.exposeInMainWorld("buddy", {
   voiceLevel: (level) => ipcRenderer.send("voice-level", level),
   voiceHeard: (result) => ipcRenderer.send("voice-heard", result),
   voiceSegment: (result) => ipcRenderer.send("voice-segment", result),
+  voiceDraft: (result) => ipcRenderer.send("voice-draft", result),
   voicePlayed: (id) => ipcRenderer.send("voice-played", id),
   // Meeting notes: the hidden meeting page
   onMeeting: on("meeting"),

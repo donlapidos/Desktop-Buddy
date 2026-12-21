@@ -1154,13 +1154,20 @@ function islandTest(kit) {
       await island.webContents.executeJavaScript(`document.getElementById("pill").classList.add("open")`);
       await wait(600);
       r.actions = [];
-      for (const id of ["ask", "talk", "mark", "task"]) if (await shown(island.webContents, `#${id}`)) r.actions.push(id);
+      for (const id of ["ask", "talk", "mark", "task", "settings"]) if (await shown(island.webContents, `#${id}`)) r.actions.push(id);
+      // The label at rest, with nothing to say of its own (a test copy's shortcuts are often taken by the owner's
+      // running Buddy, and the island says so): drawn as main draws an idle island.
+      island.webContents.send("island", { state: "idle", hotkey: "Ctrl+Alt+B", talkKey: "Ctrl+Alt+T", advanced: kit.settings.advanced });
+      await wait(150);
+      r.label = await island.webContents.executeJavaScript(`document.getElementById("label").textContent`);
       island.webContents.invalidate();
       await wait(150);
       fs.writeFileSync(process.env.BUDDY_ISLAND_TEST ?? "", (await island.webContents.capturePage()).toPNG());
       await summon();
       await wait(800);
       r.makeTask = await shown(bubble.webContents, "#totask");
+      r.markInBubble = await shown(bubble.webContents, "#markit");
+      r.micInBubble = await shown(bubble.webContents, "#mic");
       // Its close button folds the chat back up into the island, which stays.
       r.closeShown = await shown(bubble.webContents, "#close");
       await bubble.webContents.executeJavaScript(`document.getElementById("close").click()`);
@@ -1388,8 +1395,7 @@ function languageTest(kit) {
       allow: await bubble.webContents.executeJavaScript(`document.querySelector('[data-d="allow"]').textContent`),
       placeholder: await bubble.webContents.executeJavaScript(`document.getElementById("input").placeholder`),
       lang: await bubble.webContents.executeJavaScript(`document.documentElement.lang`),
-      talk: await island.webContents.executeJavaScript(`document.getElementById("talk").textContent`),
-      // For a failure: how many words the page holds, and whether setup was showing.
+      talk: await bubble.webContents.executeJavaScript(`document.getElementById("mic").getAttribute("aria-label")`),      // For a failure: how many words the page holds, and whether setup was showing.
       page: await bubble.webContents.executeJavaScript(`({ strings: Object.keys(STRINGS).length, classes: document.body.className, busy })`),
     });
     // Each page applies its words when they arrive: wait for them rather than a fixed time.

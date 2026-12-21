@@ -1547,11 +1547,11 @@ onFrom(fromIsland, "task-peek", (_e, id) => {
 // the oldest; a request whose asker stops (its signal) is withdrawn, and the card moves on or comes down.
 /** @type {ReturnType<typeof createApprovalQueue<PhysicalRect>>} */
 const approvals = createApprovalQueue({
-  show: ({ id, summary, bounds, note, detail }) => {
+  show: ({ id, summary, bounds, note, detail, trust }) => {
     trace({ kind: "confirm-shown", bubbleVisible: bubble.isVisible(), focusable: bubble.isFocusable(), bounds: bubble.getBounds(), waiting: approvals?.size() ?? 1 });
     if (bounds) point(bounds, summary);
     showBubble({ focus: false });
-    bubble.webContents.send("confirm", { id, summary, note, detail });
+    bubble.webContents.send("confirm", { id, summary, note, detail, trust });
     showIsland();
   },
   clear: () => {
@@ -1567,9 +1567,17 @@ const waitingForOk = () => approvals.size() > 0;
 
 // `summary` says exactly what will happen; `note` is the model's own description, shown smaller under it. `signal` is
 // the asker's: when it stops, its request is withdrawn as "deny".
-/** @param {string} summary @param {PhysicalRect | null} bounds @param {string} [note] @param {AbortSignal} [signal] @param {string} [detail] @returns {Promise<string>} */
-function confirm(summary, bounds, note, signal, detail) {
-  return approvals.ask(summary, bounds, note, signal, detail);
+// `trust`: the app the card may offer to trust from now on. Choosing it adds the app to Settings › Agents › Trusted
+// apps (and turns on acting freely in trusted apps), then allows this action.
+/** @param {string} summary @param {PhysicalRect | null} bounds @param {string} [note] @param {AbortSignal} [signal] @param {string} [detail] @param {string} [trust] @returns {Promise<string>} */
+async function confirm(summary, bounds, note, signal, detail, trust) {
+  const decision = await approvals.ask(summary, bounds, note, signal, detail, trust);
+  if (decision !== "trust") return decision;
+  if (!trust) return "deny";
+  const name = String(trust).replace(/\.exe$/i, "").trim();
+  changeSettings({ rope: "trusted", trustedApps: [...settings.trustedApps.filter((a) => appKey(a) !== appKey(name)), name] });
+  trace({ kind: "trusted-app" });
+  return "allow";
 }
 
 // The user answered the card (or pressed Esc on it): settles the request it shows.
@@ -1772,6 +1780,7 @@ function speak(text) {
   voice.say(text);
 }
 onFrom(fromBubble, "talk", () => talkByClick());
+onFrom(fromBubble, "mark", () => startMarking());
 
 let downloadSettle = null; // returns the island to rest once download progress stops coming
 function onVoiceState(state, info) {

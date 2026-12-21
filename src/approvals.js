@@ -11,8 +11,9 @@
 import { decide } from "./policy.js";
 
 /**
- * One input action, as the agent-desktop CLI runs it. `kind` and `app` are what the Agents policy judges.
- * @typedef {{ kind: string, app?: string | null, args: string[], headed: boolean, summary: string }} InputAction
+ * One input action, as the agent-desktop CLI runs it. `kind` and `app` are what the Agents policy judges; `summary`
+ * (Buddy's words, naming the control) and `note` (the agent's) tell it a step that sends, deletes, buys or pays.
+ * @typedef {{ kind: string, app?: string | null, args: string[], headed: boolean, summary: string, note?: string }} InputAction
  */
 
 /** @typedef {{ readonly brand: unique symbol }} SlipBrand */

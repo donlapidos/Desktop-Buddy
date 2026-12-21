@@ -24,7 +24,7 @@
   body[data-state="idle"] #label { color: #9aa1ad; }
   body[data-state="active"] #dot { box-shadow: 0 0 12px var(--buddy), 0 0 3px var(--buddy); }
   #hint { display: none; font: 10.5px "Schibsted Grotesk", sans-serif; color: #6f7682; white-space: nowrap; }
-  body[data-state="idle"] #pill:not(.open) #hint, body[data-state="active"] #hint, body[data-state="speaking"] #hint, body[data-state="listening"] #hint { display: inline; }
+  body[data-state="idle"] #hint, body[data-state="active"] #hint, body[data-state="speaking"] #hint, body[data-state="listening"] #hint { display: inline; }
   body[data-state="busy"] #dot { animation: breathe 1.1s ease-in-out infinite; }
   body[data-state="confirm"] #dot { background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: breathe .8s ease-in-out infinite; }
   body[data-state="picking"] #dot { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
@@ -48,7 +48,9 @@
   #actions { display: none; gap: 4px; }
   button.icon { width: 26px; padding: 0; display: inline-grid; place-items: center; }
   button.icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-  #pill.open { min-width: 400px; }
+  /* Resting, the whole pill is one way in: click it to ask. Settings shows on hover. */
+  body[data-state="idle"] #pill { cursor: pointer; }
+  body[data-state="idle"] #pill:hover #label { color: #f2f3f5; }
   /* While the chat is open the pill widens to the chat card (388px wide with padding), so the two read as one. */
   body.attached #pill { min-width: 360px; transition-duration: .32s; }
   #pill.open #actions { display: flex; }
@@ -100,7 +102,6 @@
   #peek .close:hover { background: #3a1e1a; color: #ff8a5c; }
   #peek:not([data-state="confirm"]) .ask-only { display: none; }
   @media (prefers-reduced-motion: reduce) { #pill, #peek { transition: none; } #dot, .chip i, #meter i { animation: none !important; } }
-  body.basic #task { display: none; }
   /* Windows high contrast: the system's colours, with an edge round the pill and its buttons. */
   @media (forced-colors: active) { #pill, #peek, #actions button, .chip { border: 1px solid CanvasText; } button:focus-visible { outline: 2px solid Highlight; } }
 </style>
@@ -115,10 +116,6 @@
     <span id="chips"></span>
     <button id="notes-stop" data-t>Stop notes</button>
     <span id="actions">
-      <button id="ask" data-t>Ask</button>
-      <button id="talk" data-t title="Ctrl+Alt+T: say it instead of typing. Pause when you're done.">Talk</button>
-      <button id="mark" data-t data-t-attrs="title" title="Ctrl+Alt+M: click something to explain it, or draw over things to ask about them">Mark</button>
-      <button id="task" data-t data-t-attrs="title" title="Open a task window: an agent with its own conversation that works while you do other things">Task</button>
       <button id="settings" class="icon" data-t-attrs="title,aria-label" title="Settings" aria-label="Settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h7M12.5 5H14M2 11h2M7.5 11H14"/><circle cx="10.75" cy="5" r="1.75"/><circle cx="5.75" cy="11" r="1.75"/></svg></button>
     </span>
   </div>

@@ -14,6 +14,12 @@ const PRE_ROLL_MS = 300;
 const CONTINUOUS_IDLE_MS = 60_000;
 const CONTINUOUS_MAX_MS = 10 * 60_000;
 const SEGMENT_MAX_MS = 25_000;
+// While Buddy waits out the pause, what was said so far is transcribed as a draft: if nothing more is said, the
+// answer uses it instead of transcribing again, and a whole "where is X?" can end the pause early (voice-drafts.js).
+// Only for a question that ends at a pause (not a held key or dictation), at most twice, and only short ones.
+const DRAFT_AFTER_MS = 300;
+const DRAFT_MAX = 2;
+const DRAFT_SPEECH_MAX_MS = 8000;
 
 let take = null; // the request being recorded
 
@@ -40,7 +46,8 @@ function downsample(chunks, from) {
 // can't count for the next one.
 async function listen({ continuous = false, held = false, take: n = 0 } = {}) {
   if (take) return;
-  const t = { n, chunks: [], frame: [], frameLen: 0, speech: false, lastVoice: 0, started: performance.now(), opened: performance.now(), segmentStart: 0, segments: 0, continuous, held, floor: null, loud: 0 };
+  const t = { n, chunks: [], frame: [], frameLen: 0, speech: false, lastVoice: 0, started: performance.now(), opened: performance.now(), segmentStart: 0, segments: 0, continuous, held, floor: null, loud: 0,
+    drafts: 0, draftVoice: -1 };
   take = t;
   try {
     t.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -105,7 +112,13 @@ function onFrame(t, rms) {
     return;
   }
   if (t.speech && now - t.lastVoice > END_SILENCE_MS) finish();
-  else if (!t.speech && now - t.started > NO_SPEECH_MS) finish();
+  else if (t.speech && now - t.lastVoice >= DRAFT_AFTER_MS && t.draftVoice !== t.lastVoice && t.drafts < DRAFT_MAX
+    && t.lastVoice - t.segmentStart <= DRAFT_SPEECH_MAX_MS) {
+    // Marked with the moment of the last speech it holds: any speech after it makes the draft out of date.
+    t.draftVoice = t.lastVoice;
+    t.drafts++;
+    window.buddy.voiceDraft({ pcm: downsample(t.chunks, t.ctx.sampleRate), take: t.n, mark: t.drafts });
+  } else if (!t.speech && now - t.started > NO_SPEECH_MS) finish();
   else if (now - t.started > MAX_MS) finish();
 }
 
@@ -131,7 +144,15 @@ function finish() {
   take = null;
   close(t);
   if (!t.speech || !t.ctx) return window.buddy.voiceHeard(t.segments ? { done: true, take: t.n } : { error: "silence", take: t.n });
-  window.buddy.voiceHeard({ pcm: downsample(t.chunks, t.ctx.sampleRate), take: t.n });
+  // `draft`: nothing was said after the latest draft, so its words are all of it.
+  const draft = t.drafts && t.draftVoice === t.lastVoice ? { draft: t.drafts } : {};
+  window.buddy.voiceHeard({ pcm: downsample(t.chunks, t.ctx.sampleRate), take: t.n, ...draft });
+}
+
+// Buddy heard a whole request in the draft: end the pause now, unless more was said since or the key is held.
+function endAtDraft({ take: n, mark }) {
+  const t = take;
+  if (t && t.n === n && !t.held && !t.continuous && t.drafts === mark && t.draftVoice === t.lastVoice) finish();
 }
 
 function cancel() {
@@ -167,6 +188,7 @@ function hush() {
 window.buddy.onVoice(({ cmd, ...rest }) => {
   if (cmd === "listen") listen(rest);
   else if (cmd === "finish") finish();
+  else if (cmd === "end-draft") endAtDraft(/** @type {{ take: number, mark: number }} */ (rest));
   else if (cmd === "hold" && take && !take.continuous) take.held = true;
   else if (cmd === "cancel") cancel();
   else if (cmd === "play") play(/** @type {{ id: any, audio: any, rate: any }} */ (rest));
