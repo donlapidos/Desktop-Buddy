@@ -13,6 +13,10 @@
   what you said into text, so the answer doesn't wait for that afterwards. And when you just ask where something is
   ("where's the Sort button?"), Buddy stops listening about half a second sooner. Holding the key to talk, and
   dictation, work as before.
+* **Buddy stops listening sooner:** a spoken question now ends after a shorter pause (0.7 seconds instead of a
+  full second). And Buddy now keeps learning how noisy your room is while it listens, so a fan or the
+  microphone turning itself up no longer keeps it listening long after you have finished (it could wait up to 30
+  seconds). For no wait at all, hold the key while you talk: Buddy starts the moment you let go.
 * **Stop approving every step in apps you trust:** the approval card now offers **Always allow in Excel** (or whichever
   app it is). Choose it once and Buddy works in that app without asking from then on, except before it sends,
   deletes, buys or pays something, which still asks every time. Other apps keep asking until you trust them too, and

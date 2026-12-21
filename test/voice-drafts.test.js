@@ -112,17 +112,19 @@ function voicePage() {
     } },
   });
   vm.runInContext(readFileSync(new URL("../src/ui/voice.js", import.meta.url), "utf8"), context);
-  const frames = (/** @type {number} */ n, /** @type {number} */ level) => {
+  // `dips`: speech, which drops to the room's level between words (one frame in five here); the page reads the room from those drops.
+  const frames = (/** @type {number} */ n, /** @type {number} */ level, /** @type {number | false} */ dips = false) => {
     for (let i = 0; i < n; i++) {
       clock.now += 50;
-      node.port.onmessage({ data: new Float32Array(FRAME).fill(level) });
+      node.port.onmessage({ data: new Float32Array(FRAME).fill(dips !== false && i % 5 === 2 ? dips : level) });
     }
   };
   return {
     drafts, heard,
     async listen(/** @type {any} */ o = {}) { onVoice({ cmd: "listen", take: 1, ...o }); await tick(); await tick(); frames(4, 0.001); },
-    say: (/** @type {number} */ ms) => frames(ms / 50, 0.2),
+    say: (/** @type {number} */ ms, room = 0.003) => frames(ms / 50, 0.2, room),
     quiet: (/** @type {number} */ ms) => frames(ms / 50, 0.001),
+    noise: (/** @type {number} */ ms, /** @type {number} */ level) => frames(ms / 50, level),
     cmd: (/** @type {any} */ c) => onVoice(c),
   };
 }
@@ -135,9 +137,27 @@ test("the page sends a draft 300 ms into the pause, and the finished question sa
   assert.equal(p.drafts.length, 0);
   p.quiet(100);
   assert.deepEqual(p.drafts.map((d) => [d.take, d.mark]), [[1, 1]]);
-  p.quiet(800);
-  assert.equal(p.heard.length, 1);
+  p.quiet(300);
+  assert.equal(p.heard.length, 0, "still listening 650 ms into the pause");
+  p.quiet(100);
+  assert.equal(p.heard.length, 1, "a 700 ms pause ends the question");
   assert.equal(p.heard[0].draft, 1);
+});
+
+test("noise that rises after the mic opens is learned as the room, not heard as more speech", async () => {
+  // The mic opens in a quiet room (listen), then a fan or the mic's own gain lifts the noise well over the old floor.
+  const p = voicePage();
+  await p.listen();
+  p.say(1500);
+  p.noise(3000, 0.03);
+  assert.equal(p.heard.length, 1, "the question ended within the noise, not at the 30-second limit");
+  const steady = voicePage();
+  await steady.listen();
+  steady.noise(1000, 0.03);
+  steady.say(4000, 0.03);
+  assert.equal(steady.heard.length, 0, "speech over steady noise is still speech, however long");
+  steady.noise(800, 0.03);
+  assert.equal(steady.heard.length, 1);
 });
 
 test("speech after a draft makes it out of date: a new one is taken, and after two none", async () => {
