@@ -569,8 +569,8 @@ const CHECKS = {
     ].filter(Boolean);
   },
 
-  // A new profile's island offers the core actions only (Ask, Talk, Mark), and Settings no routines; a profile from
-  // before the switch keeps everything.
+  // The island is one way in for everyone: "Ask Buddy" and Settings, with talking and marking beside the bubble's
+  // text box. A new profile's Settings has no routines and its bubble no Make task; a profile from before keeps them.
   async island() {
     const problems = [];
     for (const [name, seed, advanced] of [["island-new", {}, false], ["island-existing", { "settings.json": JSON.stringify({ voice: 2 }) }, true]]) {
@@ -578,9 +578,11 @@ const CHECKS = {
       const { markers, timedOut } = await runCopy(name, { BUDDY_ISLAND_TEST: path.join(out, `${name}.png`), ANTHROPIC_API_KEY: "sk-ant-e2e-not-used-0000000000" }, "ISLAND_TEST_DONE", 60_000, seed);
       const r = markers.ISLAND_TEST?.[0];
       if (!r) { problems.push(`${name}: ${timedOut ? "timed out" : "nothing printed"}`); continue; }
-      const want = advanced ? ["ask", "talk", "mark", "task"] : ["ask", "talk", "mark"];
+      const want = ["settings"];
       if (r.error) problems.push(`${name}: ${r.error}`);
       if (JSON.stringify(r.actions) !== JSON.stringify(want)) problems.push(`${name}: the island offered ${JSON.stringify(r.actions)}, not ${JSON.stringify(want)}`);
+      if (r.label !== "Ask Buddy") problems.push(`${name}: the resting island said ${JSON.stringify(r.label)}, not "Ask Buddy"`);
+      if (!r.markInBubble || !r.micInBubble) problems.push(`${name}: the bubble ${r.markInBubble ? "" : "had no mark button "}${r.micInBubble ? "" : "had no mic"}`.trim());
       if (r.routines !== advanced) problems.push(`${name}: Settings ${r.routines ? "showed" : "hid"} Routines`);
       if (r.makeTask !== advanced) problems.push(`${name}: the bubble ${r.makeTask ? "showed" : "hid"} Make task`);
       if (!r.closeShown || !r.closed) problems.push(`${name}: the bubble's close button ${r.closeShown ? "didn't fold it back into the island" : "wasn't there"}`);

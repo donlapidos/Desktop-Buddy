@@ -5,7 +5,7 @@ is in [DEVELOPING.md](DEVELOPING.md).
 
 ## What Buddy does
 
-Press **Ctrl+Alt+B** anywhere and ask a question about the app in front of you, or use the island at the
+Press **Ctrl+Alt+B** anywhere and ask a question about the app in front of you, or click **Ask Buddy** at the
 top of the screen. Buddy thinks with the AI you choose: Claude, GPT, Gemini, DeepSeek, any model through OpenRouter,
 a free model on your own PC (Ollama, LM Studio), or the AI app you already use (Claude Code, Codex, Gemini CLI, Cursor,
 VS Code and more).
@@ -36,7 +36,7 @@ VS Code and more).
   minimized windows, Buddy's own windows and apps on **Never act in**, and never falls back to capturing a whole
   display. Settings › AI & privacy › **Window screenshots** turns window screenshots off immediately; Mark and
   Explain still send the area you explicitly choose. Text-only and unverified models start from text.
-- **Mark:** press **Ctrl+Alt+M** (or **Mark** on the island). A blue frame goes round the screen and you draw straight
+- **Mark:** press **Ctrl+Alt+M** (or the pen beside the bubble's text box). A blue frame goes round the screen and you draw straight
   on it while your apps keep running underneath; a toolbar at the top counts what you've marked. When you ask, Buddy
   takes a picture of the marked area with your strokes on it. (If live marking can't start on a PC, Mark falls back to
   drawing on a still of the screen, which takes a moment to prepare.) Long strokes keep following the pen.
@@ -59,11 +59,12 @@ VS Code and more).
   what Buddy is doing (looking, drawing, waiting for your OK).
   The chat opens out of the island; the **⌃** at its top right (or Esc, or clicking elsewhere) folds it back in.
   Anything Buddy is doing carries on, and the chat comes back by itself when it needs your OK.
-  Hover it for **Ask**, **Talk**, **Mark** and **Task**. A new Buddy starts with the essentials (Ask, Talk and
-  Mark); task windows, routines and working with files, web pages and Word documents come with Settings › Agents ›
+  At rest it reads **Ask Buddy** and its shortcut: click it to ask. Hover it for Settings. Talking and marking are
+  beside the bubble's text box (the mic and the pen), where you ask. A new Buddy starts with the essentials; task
+  windows, routines and working with files, web pages and Word documents come with Settings › Agents ›
   **Show advanced features**.
 - **Voice:** hold **Ctrl+Alt+B** (or **Ctrl+Alt+T**), say what you need, and let go. A quick press of Ctrl+Alt+B
-  still opens the bubble to type; a quick press of Ctrl+Alt+T (or the mic in the bubble, or **Talk** on the island)
+  still opens the bubble to type; a quick press of Ctrl+Alt+T (or the mic in the bubble)
   listens until you pause. To see when you let go, Buddy watches the keyboard only while the key is down, never
   otherwise; Settings › Shortcuts › Hold to talk turns this off. Buddy shows what it heard, and answers out loud: its reply and,
   while guiding, each step as it points. Press the key again or click the island to cut it off; Esc cancels.
@@ -80,7 +81,7 @@ VS Code and more).
 - **Change direction:** while the bubble is answering or guiding, type a follow-up and press **Send**, or press
   **Ctrl+Alt+T** to interrupt and ask out loud. Buddy stops the old answer and clears its pending approvals before
   starting the correction, keeping the conversation. **Stop** or Esc cancels without starting another question.
-- **Task windows:** hover the island and click **Task** (or **Make task** in the bubble to move the current
+- **Task windows:** choose **New task window** in the tray menu (or **Make task** in the bubble to move the current
   conversation) to give a job its own agent and window. Tasks work side by side while you keep using your computer;
   each shows the steps it takes and asks for approval in its own window. **–** tucks a task into a numbered chip on
   the island (its dot shows working, needs your OK, or finished). **Hover a chip** for a live preview of that task's

@@ -1780,6 +1780,7 @@ function speak(text) {
   voice.say(text);
 }
 onFrom(fromBubble, "talk", () => talkByClick());
+onFrom(fromBubble, "mark", () => startMarking());
 
 let downloadSettle = null; // returns the island to rest once download progress stops coming
 function onVoiceState(state, info) {

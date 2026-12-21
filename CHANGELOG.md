@@ -17,6 +17,9 @@
   app it is). Choose it once and Buddy works in that app without asking from then on, except before it sends,
   deletes, buys or pays something, which still asks every time. Other apps keep asking until you trust them too, and
   password managers stay off limits. You can see and remove trusted apps in Settings › Agents.
+* **One way in:** the bar at the top of your screen now just says **Ask Buddy** with its shortcut; click it to ask.
+  The row of Ask, Talk, Mark and Task buttons is gone from it. Talking and marking are now beside the text box where
+  you ask (the mic, and a new pen to circle something on screen), and new task windows are in the tray menu.
 
 ## 0.7.0 (2026-11-25)
 

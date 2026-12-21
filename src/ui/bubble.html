@@ -84,8 +84,8 @@
   #marks .btn { padding: 4px 10px; font-size: 12.5px; }
   kbd { font: 500 11px "Schibsted Grotesk", sans-serif; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--line); }
   /* Mic: say the question instead of typing it. While listening the button rings with the voice. */
-  #mic { width: 38px; padding: 0; display: grid; place-items: center; flex: none; }
-  #mic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+  #mic, #markit { width: 38px; padding: 0; display: grid; place-items: center; flex: none; }
+  #mic svg, #markit svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   body.listening #mic { background: var(--buddy); color: #fff; animation: ring 1.3s ease-out infinite; }
   @keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--buddy) 55%, transparent); } 100% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--buddy) 0%, transparent); } }
   @media (prefers-reduced-motion: reduce) { body.listening #mic { animation: none; } }
@@ -97,7 +97,7 @@
   #welcome > * { flex: none; }
   #welcome .lede { color: var(--muted); font-size: 13px; }
   /* Before an AI is set up, there's no conversation to move or restart, and nothing to say out loud. */
-  body.welcoming #totask, body.welcoming #new, body.welcoming #mic { display: none; }
+  body.welcoming #totask, body.welcoming #new, body.welcoming #mic, body.welcoming #markit { display: none; }
   body.basic #totask { display: none; }
   .door { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; flex: none; text-align: left; border: 0; border-radius: 11px; padding: 6px 11px; background: var(--field); color: var(--fg); font: inherit; line-height: 1.35; cursor: pointer; }
   .door:hover { background: var(--field-hover); }
@@ -183,6 +183,7 @@
   <div id="shelf" hidden role="group" data-t-attrs="aria-label" aria-label="Lessons for this app"></div>
   <form id="form">
     <input id="input" autocomplete="off" spellcheck="false" data-t-attrs="aria-label" aria-label="Ask Buddy" placeholder="How do I…?  or  Do it for me">
+    <button class="btn ghost" id="markit" type="button" data-t-attrs="aria-label,title" aria-label="Circle something on screen" title="Circle or click something on your screen, then ask about it"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3-7.5 7.5H3v-3z"/><path d="M9 4l3 3"/></svg></button>
     <button class="btn ghost" id="mic" type="button" data-t-attrs="aria-label,title" aria-label="Talk" title="Say it (Ctrl+Alt+T). Pause when you're done."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></button>
     <button class="btn" id="submit" type="submit">Ask</button>
   </form>

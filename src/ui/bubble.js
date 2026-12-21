@@ -333,6 +333,8 @@ window.buddy.onVoiceText((text) => {
   $form().requestSubmit();
 });
 $("mic").addEventListener("click", () => window.buddy.talk());
+// Mark, from where the question is asked: circle or click something on screen, then ask about it.
+$("markit").addEventListener("click", () => window.buddy.mark());
 
 $form().addEventListener("submit", async (e) => {
   e.preventDefault();

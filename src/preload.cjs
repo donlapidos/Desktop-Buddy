@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld("buddy", {
   onTaskPeek: on("task-peek"),
   // Voice: the bubble's mic and the hidden voice page
   talk: () => ipcRenderer.send("talk"),
+  mark: () => ipcRenderer.send("mark"),
   onListening: on("listening"),
   onVoiceText: on("voice-text"),
   onVoiceLevel: on("voice-level"),
