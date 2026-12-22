@@ -94,7 +94,9 @@ font-src data:`: no script, no network, the one font embedded. The window's sess
 
 ## Other Buddy surfaces
 
-The island is one way in: "Ask Buddy" with its shortcut, Settings on hover. The bubble keeps the pen (mark) and the
+The island is one way in: "Ask Buddy" with its shortcut; a click turns the pill into a text box (360px, a Buddy-blue
+edge) and Enter asks. A speaker button stays on the pill at rest, dimmed with a cross when Buddy's voice is off.
+Settings shows on hover. The bubble keeps the pen (mark) and the
 mic beside its text box. The on-screen annotation layer extends the pointer language: Buddy blue, Schibsted Grotesk,
 3px geometric strokes with a white separation stroke, and dark `#0c0d10` labels with white text and an 8px radius.
 Numbered 24px discs use Buddy blue mixed with navy `#0b1a33`. Batches fade in once over 180ms; reduced motion renders

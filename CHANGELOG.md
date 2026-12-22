@@ -24,6 +24,10 @@
 * **One way in:** the bar at the top of your screen now just says **Ask Buddy** with its shortcut; click it to ask.
   The row of Ask, Talk, Mark and Task buttons is gone from it. Talking and marking are now beside the text box where
   you ask (the mic, and a new pen to circle something on screen), and new task windows are in the tray menu.
+* **Type in the bar, and mute Buddy from it:** click **Ask Buddy** at the top of your screen and it becomes a text
+  box: type your question there and press Enter, and the answer opens underneath as before (Esc closes it and puts
+  you back in your app). A speaker on the bar turns Buddy's voice off with one click, and back on with another, the
+  way you had it.
 * **Explanations look modern, whichever AI you use:** an explanation is now a clean page (a title, one plain
   sentence, then a few parts picked for the subject) instead of a field-guide plate with a hand-drawn figure. Your
   AI no longer draws pictures, which often came out crude; it chooses from ready-made parts and fills them in: a

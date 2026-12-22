@@ -54,6 +54,20 @@
   /* While the chat is open the pill widens to the chat card (388px wide with padding), so the two read as one. */
   body.attached #pill { min-width: 360px; transition-duration: .32s; }
   #pill.open #actions { display: flex; }
+  /* Buddy's voice, on or off: always on the pill, one click either way. */
+  #sound { flex: none; background: none; color: #9aa1ad; }
+  #sound:hover { background: #23262d; color: #f2f3f5; }
+  #sound[aria-pressed="false"] { color: #6f7682; }
+  #sound .off, #sound[aria-pressed="false"] .on { display: none; }
+  #sound[aria-pressed="false"] .off { display: inline; }
+  body:not([data-state="idle"]):not([data-state="active"]):not([data-state="speaking"]) #sound, body.nosound #sound { display: none; }
+  /* Typing in the island: a click on the resting pill turns its label into a text box; Enter asks. */
+  #q { display: none; flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: #f2f3f5; font: 13px/1.5 "Schibsted Grotesk", "Segoe UI", sans-serif; user-select: text; caret-color: var(--buddy); }
+  #q::placeholder { color: #6f7682; }
+  body.typing #q { display: block; }
+  body.typing #label, body.typing #hint, body.typing #actions { display: none !important; }
+  body.typing #pill { min-width: 360px; cursor: text; box-shadow: 0 6px 22px rgba(0,0,0,.28), inset 0 0 0 1px color-mix(in srgb, var(--buddy) 55%, transparent); }
+  body.typing #dot { box-shadow: 0 0 10px var(--buddy); background: var(--buddy); }
   button { border: 0; border-radius: 11px; height: 24px; padding: 0 10px; font: 600 12px "Schibsted Grotesk", "Segoe UI", sans-serif; cursor: pointer; background: #23262d; color: #f2f3f5; }
   button:hover { background: var(--buddy); }
   kbd { font: 10.5px "Schibsted Grotesk", sans-serif; color: #8b919c; margin-left: 4px; }
@@ -113,6 +127,8 @@
     <span id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
     <span id="label" role="status" aria-live="polite">Buddy</span>
     <span id="hint"></span>
+    <input id="q" type="text" maxlength="2000" spellcheck="true" autocomplete="off" data-t-attrs="placeholder,aria-label" placeholder="Ask Buddy anything" aria-label="Ask Buddy anything">
+    <button id="sound" class="icon" data-t-attrs="aria-label" aria-pressed="true" title="Buddy's voice is on. Click to turn it off." aria-label="Buddy's voice"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z" stroke-linejoin="round"/><path class="on" d="M10.5 5.6a3.4 3.4 0 0 1 0 4.8M12.4 3.8a6 6 0 0 1 0 8.4"/><path class="off" d="M10.6 6.2l3.6 3.6M14.2 6.2l-3.6 3.6"/></svg></button>
     <span id="chips"></span>
     <button id="notes-stop" data-t>Stop notes</button>
     <span id="actions">

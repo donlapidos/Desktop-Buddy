@@ -24,12 +24,30 @@ window.buddy.onIslandLeave(() => {
   pill.classList.remove("open");
   showPeek(null);
 });
-// One way in: resting, a click anywhere on the pill (but its own buttons and task chips) opens the bubble to ask.
-// Talking and marking are beside the text box in the bubble, where the question is asked.
+// One way in: resting, a click anywhere on the pill (but its own buttons and task chips) turns it into a text box,
+// and Enter asks; the answer opens beneath, in the bubble. Main gives the island the keyboard (it never takes it
+// otherwise) and takes it back when the box closes: Enter, Esc, or a click anywhere else.
+const q = /** @type {HTMLInputElement} */ ($("q"));
 pill.addEventListener("click", (e) => {
   // The label has its own click (below), which also stops Buddy talking.
-  if (state === "idle" && e.target !== label && !(/** @type {HTMLElement} */ (e.target).closest("button"))) act("ask");
+  if (state === "idle" && e.target !== label && !(/** @type {HTMLElement} */ (e.target).closest("button, input"))) act("type");
 });
+window.buddy.onIslandType((on) => {
+  document.body.classList.toggle("typing", on);
+  if (on) { pill.classList.remove("open"); q.focus(); }
+  else q.value = "";
+});
+q.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") act("type-end");
+  else if (e.key === "Enter" && !e.isComposing) {
+    e.preventDefault();
+    const text = q.value.trim();
+    if (text) window.buddy.islandAsk(text);
+    else act("type-end");
+  }
+});
+// Buddy's voice on or off. Main keeps the setting (Settings › Voice › Talk back) and redraws the island with it.
+$("sound").addEventListener("click", () => act("sound"));
 $("settings").addEventListener("click", () => act("settings"));
 $("notes-stop").addEventListener("click", () => act("notes-stop"));
 
@@ -87,7 +105,7 @@ window.buddy.onTasks((list) => {
   if (peekId) fillPeek();
 });
 window.buddy.onIslandAttach((on) => document.body.classList.toggle("attached", on));
-label.addEventListener("click", () => act(state === "speaking" ? "hush" : state === "idle" ? "ask" : "show"));
+label.addEventListener("click", () => act(state === "speaking" ? "hush" : state === "idle" ? "type" : "show"));
 const hint = $("hint");
 
 // The mic level while listening drives the meter: the middle bars move most.
@@ -97,13 +115,18 @@ window.buddy.onVoiceLevel((level) => {
   bars.forEach((b, i) => (b.style.height = `${4 + Math.round(level * [7, 10, 9, 6][i] * (0.75 + Math.random() * 0.5))}px`));
 });
 
-window.buddy.onIsland(({ state: s, text, hotkey = "", talkKey = "", advanced = true }) => {
+window.buddy.onIsland(({ state: s, text, hotkey = "", talkKey = "", advanced = true, sound = null }) => {
+  // `sound`: whether Buddy answers out loud; null when it has no voice to answer with.
+  const button = $("sound");
+  document.body.classList.toggle("nosound", sound === null);
+  button.setAttribute("aria-pressed", String(sound !== false));
+  button.title = sound === false ? t("Buddy's voice is off. Click to turn it on.") : t("Buddy's voice is on. Click to turn it off.");
   // Without the advanced features, the island offers the core: Ask, Talk and Mark.
   document.body.classList.toggle("basic", !advanced);
   state = s;
   document.body.dataset.state = s;
   label.textContent = text || (s === "idle" ? t("Ask Buddy") : "Buddy");
-  pill.title = s === "idle" ? t("Click, or press {key}, to ask", { key: hotkey }) : "";
+  pill.title = s === "idle" ? t("Click to type, or press {key}", { key: hotkey }) : "";
   hint.textContent = s === "active" ? t("{key} to talk", { key: talkKey }) : s === "listening" ? t("{key} to send", { key: talkKey }) : s === "speaking" ? t("click to stop") : hotkey;
   if (s !== "listening") bars.forEach((b) => (b.style.height = ""));
   if (s !== "idle") pill.classList.remove("open");

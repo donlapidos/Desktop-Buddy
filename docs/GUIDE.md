@@ -6,7 +6,7 @@ is in [DEVELOPING.md](DEVELOPING.md).
 ## What Buddy does
 
 Press **Ctrl+Alt+B** anywhere and ask a question about the app in front of you, or click **Ask Buddy** at the
-top of the screen. Buddy thinks with the AI you choose: Claude, GPT, Gemini, DeepSeek, any model through OpenRouter,
+top of the screen and type your question right there. Buddy thinks with the AI you choose: Claude, GPT, Gemini, DeepSeek, any model through OpenRouter,
 a free model on your own PC (Ollama, LM Studio), or the AI app you already use (Claude Code, Codex, Gemini CLI, Cursor,
 VS Code and more).
 
@@ -58,7 +58,9 @@ VS Code and more).
   what Buddy is doing (looking, drawing, waiting for your OK).
   The chat opens out of the island; the **⌃** at its top right (or Esc, or clicking elsewhere) folds it back in.
   Anything Buddy is doing carries on, and the chat comes back by itself when it needs your OK.
-  At rest it reads **Ask Buddy** and its shortcut: click it to ask. Hover it for Settings. Talking and marking are
+  At rest it reads **Ask Buddy** and its shortcut: click it and type your question in the island itself, then press
+  Enter (Esc closes it); the answer opens beneath. The speaker on the island turns Buddy's voice off and on with one
+  click (turning it back on restores your Talk back choice). Hover it for Settings. Talking and marking are
   beside the bubble's text box (the mic and the pen), where you ask. A new Buddy starts with the essentials; task
   windows, routines and working with files, web pages and Word documents come with Settings › Agents ›
   **Show advanced features**.
@@ -73,7 +75,8 @@ VS Code and more).
   nothing leaves the machine. The models load when you start talking and unload after 10 idle minutes (about 520 MB
   while loaded). Measured on a Core Ultra 5 laptop on battery: about 0.4 s to understand a sentence and 1.6 s before
   Buddy starts speaking a short one.
-  **Talk back** in Settings chooses when Buddy speaks: when you spoke (default), always, or never.
+  **Talk back** in Settings chooses when Buddy speaks: when you spoke (default), always, or never. The speaker on the
+  island switches it to never and back with one click.
 - **Replies arrive as Buddy thinks:** answers appear progressively in the bubble and task windows. Spoken replies
   start with complete sentences while the rest is still arriving. Tools still wait for complete arguments and
   approvals. This uses Buddy's default engine; the optional SDK engine keeps its existing reply behavior.

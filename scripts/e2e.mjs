@@ -582,6 +582,12 @@ const CHECKS = {
       if (r.error) problems.push(`${name}: ${r.error}`);
       if (JSON.stringify(r.actions) !== JSON.stringify(want)) problems.push(`${name}: the island offered ${JSON.stringify(r.actions)}, not ${JSON.stringify(want)}`);
       if (r.label !== "Ask Buddy") problems.push(`${name}: the resting island said ${JSON.stringify(r.label)}, not "Ask Buddy"`);
+      if (!r.soundShown) problems.push(`${name}: the island had no sound button`);
+      if (JSON.stringify(r.soundOff) !== JSON.stringify(["never", "false"])) problems.push(`${name}: the sound button's first click gave ${JSON.stringify(r.soundOff)}, not Buddy's voice off`);
+      if (JSON.stringify(r.soundOn) !== JSON.stringify([true, "true"])) problems.push(`${name}: the sound button's second click gave ${JSON.stringify(r.soundOn)}, not the voice back as it was`);
+      if (JSON.stringify(r.typeOpen) !== JSON.stringify([true, true, true])) problems.push(`${name}: a click on the island gave [text box, can type, has the keyboard] ${JSON.stringify(r.typeOpen)}`);
+      if (JSON.stringify(r.typeEsc) !== JSON.stringify([false, false])) problems.push(`${name}: after Esc the island's [text box, can type] was ${JSON.stringify(r.typeEsc)}`);
+      if (JSON.stringify(r.typeAsk) !== JSON.stringify([["where is the Name Box?"], false, false, true])) problems.push(`${name}: Enter in the island gave [sent, text box, can type, bubble] ${JSON.stringify(r.typeAsk)}`);
       if (!r.markInBubble || !r.micInBubble) problems.push(`${name}: the bubble ${r.markInBubble ? "" : "had no mark button "}${r.micInBubble ? "" : "had no mic"}`.trim());
       if (r.routines !== advanced) problems.push(`${name}: Settings ${r.routines ? "showed" : "hid"} Routines`);
       if (r.makeTask !== advanced) problems.push(`${name}: the bubble ${r.makeTask ? "showed" : "hid"} Make task`);

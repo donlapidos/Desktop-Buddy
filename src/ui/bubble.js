@@ -332,6 +332,13 @@ window.buddy.onVoiceText((text) => {
   spoken = true;
   $form().requestSubmit();
 });
+// A question typed in the island: it goes like one typed here.
+window.buddy.onAskText((text) => {
+  if (busy || needsKey) return;
+  $input().value = text;
+  spoken = false;
+  $form().requestSubmit();
+});
 $("mic").addEventListener("click", () => window.buddy.talk());
 // Mark, from where the question is asked: circle or click something on screen, then ask about it.
 $("markit").addEventListener("click", () => window.buddy.mark());

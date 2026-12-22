@@ -1157,12 +1157,50 @@ function islandTest(kit) {
       for (const id of ["ask", "talk", "mark", "task", "settings"]) if (await shown(island.webContents, `#${id}`)) r.actions.push(id);
       // The label at rest, with nothing to say of its own (a test copy's shortcuts are often taken by the owner's
       // running Buddy, and the island says so): drawn as main draws an idle island.
-      island.webContents.send("island", { state: "idle", hotkey: "Ctrl+Alt+B", talkKey: "Ctrl+Alt+T", advanced: kit.settings.advanced });
+      island.webContents.send("island", { state: "idle", hotkey: "Ctrl+Alt+B", talkKey: "Ctrl+Alt+T", advanced: kit.settings.advanced, sound: kit.settings.talkBack !== "never" });
       await wait(150);
       r.label = await island.webContents.executeJavaScript(`document.getElementById("label").textContent`);
       island.webContents.invalidate();
       await wait(150);
       fs.writeFileSync(process.env.BUDDY_ISLAND_TEST ?? "", (await island.webContents.capturePage()).toPNG());
+      // The sound button: off, then back to how Buddy answered before. Main redraws the island with the setting.
+      const js = (code) => island.webContents.executeJavaScript(code);
+      // From "always", not the default, so turning it back on is seen to restore the choice, not reset it.
+      kit.changeSettings({ talkBack: "always" });
+      await js(`window.buddy.islandAction("settle")`); // the redraw brings back the notice about taken shortcuts
+      await wait(300);
+      const before = kit.settings.talkBack;
+      r.soundShown = await shown(island.webContents, "#sound");
+      await js(`document.getElementById("sound").click()`);
+      await wait(300);
+      r.soundOff = [kit.settings.talkBack, await js(`document.getElementById("sound").getAttribute("aria-pressed")`)];
+      await js(`document.getElementById("sound").click()`);
+      await wait(300);
+      r.soundOn = [kit.settings.talkBack === before, await js(`document.getElementById("sound").getAttribute("aria-pressed")`)];
+      // Typing in the island: a click on the pill opens its text box with the keyboard; Esc closes it and gives the
+      // keyboard up; Enter sends the question to the bubble as a typed one (caught here, so no AI is asked).
+      // Back to rest: the redraws above bring back the notice about taken shortcuts, which the island fades like this.
+      await js(`window.buddy.islandAction("settle")`);
+      await wait(300);
+      const typing = () => js(`document.body.classList.contains("typing") && document.activeElement === document.getElementById("q")`);
+      await js(`document.getElementById("pill").click()`);
+      await wait(400);
+      r.typeOpen = [await typing(), island.isFocusable(), island.isFocused()];
+      island.webContents.invalidate();
+      await wait(150);
+      fs.writeFileSync((process.env.BUDDY_ISLAND_TEST ?? "").replace(/\.png$/, "-typing.png"), (await island.webContents.capturePage()).toPNG());
+      await js(`document.getElementById("q").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+      await wait(300);
+      r.typeEsc = [await typing(), island.isFocusable()];
+      const sent = [];
+      const send = bubble.webContents.send.bind(bubble.webContents);
+      bubble.webContents.send = (channel, ...args) => (channel === "ask-text" ? sent.push(args[0]) : send(channel, ...args));
+      await js(`document.getElementById("pill").click()`);
+      await wait(400);
+      await js(`(() => { const q = document.getElementById("q"); q.value = "  where is the Name Box?  "; q.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); })()`);
+      for (let i = 0; i < 30 && !sent.length; i++) await wait(100);
+      bubble.webContents.send = send;
+      r.typeAsk = [sent, await typing(), island.isFocusable(), bubble.isVisible()];
       await summon();
       await wait(800);
       r.makeTask = await shown(bubble.webContents, "#totask");

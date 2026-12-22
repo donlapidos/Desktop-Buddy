@@ -716,6 +716,8 @@ function createIsland() {
     showIsland({ force: true });
     if (tasks) island.webContents.send("tasks", tasks.list());
   });
+  // Typing in the island ends when the keyboard goes elsewhere.
+  island.on("blur", () => endIslandTyping());
   island.webContents.on("render-process-gone", () => {
     clearInterval(peekTimer);
     island.destroy();
@@ -771,7 +773,9 @@ function showIsland({ force = false } = {}) {
       saying,
       bubbleOpen: !!bubble && !bubble.isDestroyed() && bubble.isVisible(),
     });
-    const message = { ...view, hotkey: keyLabel(hotkey("ask")), talkKey: keyLabel(hotkey("talk")), advanced: settings.advanced };
+    // `sound`: whether Buddy answers out loud (its on/off button); null before the voice has started.
+    const sound = voice ? settings.talkBack !== "never" : null;
+    const message = { ...view, hotkey: keyLabel(hotkey("ask")), talkKey: keyLabel(hotkey("talk")), advanced: settings.advanced, sound };
     const key = JSON.stringify(message);
     if (key === islandShown) return;
     islandShown = key;
@@ -1510,6 +1514,9 @@ onFrom(fromIsland, "island-hover", (_e, inside) => {
 onFrom(fromIsland, "island-action", (_e, action) => {
   const [verb, id] = String(action).split(":");
   if (verb === "ask") summon();
+  else if (verb === "type") startIslandTyping();
+  else if (verb === "type-end") endIslandTyping({ giveBack: true });
+  else if (verb === "sound") toggleSound();
   else if (verb === "settings") settingsWindow.open();
   else if (verb === "mark") startMarking();
   else if (verb === "talk") talkByClick();
@@ -1528,6 +1535,51 @@ onFrom(fromIsland, "island-action", (_e, action) => {
   else if (verb === "task-deny") tasks.answer(id, "deny");
   else if (verb === "task-close") tasks.close(id);
 });
+
+// Typing in the island: it takes the keyboard only while its text box is open, and the question goes to the bubble
+// as a typed one, so it gets the same answer, approvals and Stop. summon() works out the window the user was in
+// (the frontmost one that isn't Buddy's, since the island has the keyboard).
+let islandTyping = false;
+function startIslandTyping() {
+  if (!island || island.isDestroyed() || mode !== "idle") return;
+  islandTyping = true;
+  island.setFocusable(true);
+  island.focus();
+  island.webContents.focus();
+  island.webContents.send("island-type", true);
+}
+// `giveBack`: closed with Esc, so the keyboard goes back to the window they were in (on Windows, stepping back alone
+// doesn't hand it to another app). Closed by a click elsewhere, it is already there.
+function endIslandTyping({ giveBack = false } = {}) {
+  if (!islandTyping || !island || island.isDestroyed()) return;
+  islandTyping = false;
+  island.webContents.send("island-type", false);
+  island.setFocusable(false);
+  if (!islandHovered) island.setIgnoreMouseEvents(true, { forward: true });
+  if (!giveBack) return;
+  island.blur();
+  const own = ownPids();
+  listWindows().then((wins) => {
+    const win = wins.find((w) => !own.includes(w.pid));
+    if (win) return takeTurn(() => perform(returnFocus(win)));
+  }).catch(() => {});
+}
+onFrom(fromIsland, "island-ask", async (_e, text) => {
+  const question = String(text ?? "").trim().slice(0, 2000);
+  endIslandTyping();
+  if (!question) return;
+  await summon();
+  bubble.webContents.send("ask-text", question);
+});
+
+// The island's sound button: Buddy's voice off, or back to how it answered before (Settings › Voice › Talk back).
+let talkBackBefore = "spoken";
+function toggleSound() {
+  if (settings.talkBack !== "never") {
+    talkBackBefore = settings.talkBack;
+    changeSettings({ talkBack: "never" });
+  } else changeSettings({ talkBack: talkBackBefore });
+}
 
 // While the island previews a task, refresh the picture of its window.
 let peekTimer = null;
